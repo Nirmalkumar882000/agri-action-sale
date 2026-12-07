@@ -119,13 +119,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
               <Gavel className="w-4 h-4 fill-slate-950" />
               <span>{t('startLiveAuction')}</span>
             </button>
-            <button
-              onClick={() => onNavigate('/products')}
-              className="flex items-center gap-2 px-4 py-3 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold transition-all border border-white/20 cursor-pointer"
-            >
-              <Package className="w-4 h-4" />
-              <span>{t('actionNewInward')}</span>
-            </button>
           </div>
         </div>
 
