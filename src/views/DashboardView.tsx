@@ -137,31 +137,22 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
 
       {/* Date Filter Bar */}
       <div className="bg-card rounded-2xl border p-3 shadow-xs flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-xs font-bold text-muted-foreground mr-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-bold text-muted-foreground">
             {language === 'ta' ? 'தேதி வடிகட்டி:' : 'Period:'}
           </span>
-          {[
-            { key: 'all', label: 'All' },
-            { key: 'today', label: 'Today' },
-            { key: 'week', label: 'Week' },
-            { key: 'month', label: 'Monthly' },
-            { key: 'year', label: 'Yearly' },
-            { key: 'custom', label: 'Custom' },
-          ].map(item => (
-            <button
-              key={item.key}
-              type="button"
-              onClick={() => setDateFilter(item.key as any)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                dateFilter === item.key
-                  ? 'bg-primary text-primary-foreground shadow-xs'
-                  : 'bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground'
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
+          <select
+            value={dateFilter}
+            onChange={e => setDateFilter(e.target.value as any)}
+            className="px-3 py-1.5 rounded-lg border border-input bg-background text-foreground text-xs font-bold focus:outline-hidden focus:border-primary cursor-pointer"
+          >
+            <option value="all">All</option>
+            <option value="today">Today</option>
+            <option value="week">Week</option>
+            <option value="month">Monthly</option>
+            <option value="year">Yearly</option>
+            <option value="custom">Custom</option>
+          </select>
         </div>
 
         {dateFilter === 'custom' && (
@@ -184,7 +175,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
         {/* Card 1: Today Arrivals */}
         <div className="bg-white dark:bg-slate-900 rounded-xl p-4 border border-slate-200 dark:border-slate-800 shadow-xs hover:border-emerald-300 dark:hover:border-emerald-700 transition-colors">
           <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-2">
@@ -218,23 +209,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
           </div>
           <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-1">
             {transactions.length} Mandi Bills Created
-          </div>
-        </div>
-
-        {/* Card 3: Active Online Digital Auctions */}
-        <div className="bg-white dark:bg-slate-900 rounded-xl p-4 border border-slate-200 dark:border-slate-800 shadow-xs hover:border-emerald-300 dark:hover:border-emerald-700 transition-colors">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-2">
-            <span className="text-xs font-bold text-slate-600 dark:text-slate-300">{t('activeOnlineAuctions')}</span>
-            <div className="p-1.5 rounded-lg bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-400">
-              <Radio className="w-4 h-4 animate-pulse" />
-            </div>
-          </div>
-          <div className="text-xl font-black text-amber-800 dark:text-amber-400 font-mono">
-            {liveOnlineAuctionsCount}{' '}
-            <span className="text-xs font-normal text-slate-500 dark:text-slate-400">Live</span>
-          </div>
-          <div className="text-[11px] text-amber-700 dark:text-amber-400 font-medium mt-1">
-            Remote digital stream
           </div>
         </div>
 
@@ -461,7 +435,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {products.map(p => (
+                  {products.slice(0, 5).map(p => (
                     <tr key={p.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
                       <td className="py-2.5">
                         <div className="font-bold text-slate-900 dark:text-white">{p.name}</div>
