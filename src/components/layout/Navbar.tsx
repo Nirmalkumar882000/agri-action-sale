@@ -28,6 +28,8 @@ import {
   ExternalLink,
   Store,
   Menu,
+  Search,
+  RefreshCw,
 } from 'lucide-react';
 
 interface NavbarProps {
@@ -140,26 +142,26 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigate, onToggleMobileMenu, 
   };
 
   return (
-    <header className="sticky top-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-emerald-900/10 dark:border-slate-800 shadow-xs px-2.5 sm:px-4 lg:px-6 py-2 flex items-center justify-between transition-colors duration-200 gap-2 shrink-0">
+    <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b bg-card/95 px-4 lg:px-8 backdrop-blur transition-colors duration-200 gap-2 shrink-0">
       {/* Left: Mobile Menu Toggle & Branding Dropdown */}
       <div className="flex items-center gap-1 sm:gap-2 min-w-0">
         {onToggleMobileMenu && (
           <button
             type="button"
             onClick={onToggleMobileMenu}
-            className="lg:hidden p-2 rounded-xl text-slate-700 dark:text-slate-200 hover:bg-emerald-50 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+            className="lg:hidden rounded-lg p-1 text-muted-foreground hover:bg-muted transition-colors cursor-pointer shrink-0"
             aria-label={isMobileMenuOpen ? 'Close Menu' : 'Open Menu'}
             title="Toggle Mandi Navigation Drawer"
           >
             {isMobileMenuOpen ? (
-              <X className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+              <X className="size-5 text-primary" />
             ) : (
-              <Menu className="w-5 h-5 text-slate-700 dark:text-slate-200" />
+              <Menu className="size-5 text-muted-foreground" />
             )}
           </button>
         )}
 
-        <div className="relative min-w-0" ref={mandiDetailsRef}>
+        <div className="relative min-w-0 flex items-center gap-2" ref={mandiDetailsRef}>
           <button
             onClick={() => {
               setShowMandiDetails(!showMandiDetails);
@@ -167,35 +169,17 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigate, onToggleMobileMenu, 
               setShowRoleDropdown(false);
               setShowNotifications(false);
             }}
-            className="flex items-center gap-2 sm:gap-3 p-1 rounded-xl hover:bg-emerald-50/80 dark:hover:bg-slate-800/80 transition-all text-left cursor-pointer group min-w-0"
+            className="flex items-center gap-2 px-3 py-1 rounded-xl border border-emerald-200/80 bg-emerald-50/60 dark:bg-emerald-950/40 dark:border-emerald-800/60 hover:bg-emerald-100/70 transition-all text-left cursor-pointer group min-w-0"
             title="Click to view full Mandi profile, license & statutory details"
           >
-            {/* Logo Badge */}
-            <div className="h-8 w-8 sm:h-10 sm:w-10 rounded-xl bg-gradient-to-br from-emerald-600 via-emerald-700 to-green-700 flex items-center justify-center text-white font-bold text-base sm:text-xl shadow-md shadow-emerald-700/25 shrink-0 group-hover:scale-105 transition-transform">
-              🍌
-            </div>
-
+            <Store className="w-4 h-4 text-primary shrink-0" />
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5 sm:gap-2">
-                <h1 className="font-extrabold text-xs sm:text-base lg:text-lg tracking-tight text-slate-900 dark:text-white leading-none truncate max-w-[110px] sm:max-w-none">
-                  {profile.shopName}
-                </h1>
-                <span className="hidden xs:inline-flex items-center px-1.5 sm:px-2 py-0.5 rounded-full text-[9px] sm:text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 shrink-0">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse mr-1"></span>
-                  {t('connectedLive')}
-                </span>
-                <ChevronDown
-                  className={`w-3.5 h-3.5 text-slate-400 group-hover:text-emerald-600 transition-transform duration-200 shrink-0 ${
-                    showMandiDetails ? 'rotate-180 text-emerald-600' : ''
-                  }`}
-                />
+              <div className="font-bold text-xs text-foreground leading-tight truncate max-w-[130px] sm:max-w-[180px]">
+                {profile.shopName}
               </div>
-              <p className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 font-medium truncate max-w-[130px] sm:max-w-xs md:max-w-md">
-                {language === 'ta' ? profile.shopNameTamil : profile.tagline} •{' '}
-                <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
-                  Lic: {profile.mandiLicenseNo}
-                </span>
-              </p>
+              <div className="text-[10px] font-mono text-primary leading-tight truncate">
+                {profile.mandiLicenseNo}
+              </div>
             </div>
           </button>
 

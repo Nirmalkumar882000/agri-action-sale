@@ -1325,13 +1325,27 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="block text-slate-600 dark:text-slate-400 font-semibold mb-1">Produce Name</label>
-                  <input
-                    type="text"
+                  <select
                     required
                     value={newLot.productName}
-                    onChange={e => setNewLot({ ...newLot, productName: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-hidden focus:border-emerald-600"
-                  />
+                    onChange={e => {
+                      const selectedName = e.target.value;
+                      const prod = products.find(p => p.name === selectedName);
+                      setNewLot({
+                        ...newLot,
+                        productName: selectedName,
+                        variety: prod ? prod.variety : newLot.variety,
+                        unit: (prod ? prod.unit : newLot.unit) as any,
+                      });
+                    }}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold focus:outline-hidden focus:border-emerald-600 cursor-pointer"
+                  >
+                    {products.map(p => (
+                      <option key={p.id} value={p.name}>
+                        {p.name} ({p.variety})
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div>
                   <label className="block text-slate-600 dark:text-slate-400 font-semibold mb-1">Variety Code</label>
@@ -1411,7 +1425,7 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
             <div className="p-4 bg-emerald-700 text-white flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Building2 className="w-4 h-4" />
-                <h3 className="font-extrabold text-sm">Quick Add Wholesale Trader (Buyer)</h3>
+                <h3 className="font-extrabold text-sm">Quick Add Buyer</h3>
               </div>
               <button
                 onClick={() => setShowAddBuyerModal(false)}

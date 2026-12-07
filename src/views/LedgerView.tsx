@@ -464,7 +464,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
               onChange={e => setSelectedPartyId(e.target.value)}
               className="px-3 py-2 text-xs rounded-xl border border-blue-300 dark:border-blue-700 bg-blue-50 dark:bg-blue-950/40 text-blue-900 dark:text-blue-200 font-bold focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
             >
-              <option value="ALL">{language === 'ta' ? 'அனைத்து வியாபாரிகள் (All Traders)' : 'All Wholesale Buyers'}</option>
+              <option value="ALL">{language === 'ta' ? 'அனைத்து வியாபாரிகள் (All Buyers)' : 'All Buyers'}</option>
               {buyers.map(b => (
                 <option key={b.id} value={b.id}>
                   [{b.paddleNumber}] {b.tradeName}
@@ -794,7 +794,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
                   {language === 'ta' ? 'வியாபாரி தொகை வசூல் பதிவு' : 'Record Trader Payment Collection'}
                 </h3>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  {language === 'ta' ? 'வியாபாரியிடம் இருந்து பெற்ற தொகை வரவு வைத்து கடன் பாக்கி குறைத்தல்.' : 'Receive trade payments from wholesale buyer.'}
+                  {language === 'ta' ? 'வியாபாரியிடம் இருந்து பெற்ற தொகை வரவு வைத்து கடன் பாக்கி குறைத்தல்.' : 'Receive trade payments from buyer.'}
                 </p>
               </div>
               <button onClick={() => setShowReceiptModal(false)} className="text-slate-400 hover:text-slate-600 p-1">

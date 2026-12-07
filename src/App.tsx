@@ -67,26 +67,26 @@ export const AppContent: React.FC = () => {
   };
 
   return (
-    <div className={`h-screen max-h-screen flex flex-col overflow-hidden ${theme === 'dark' ? 'dark bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900'} transition-colors duration-200`}>
-      <Navbar
+    <div className={`h-screen max-h-screen flex overflow-hidden ${theme === 'dark' ? 'dark bg-slate-950 text-slate-100' : 'bg-background text-foreground'} transition-colors duration-200`}>
+      {/* Mobile Sidebar Backdrop Overlay */}
+      {mobileMenuOpen && (
+        <div
+          onClick={() => setMobileMenuOpen(false)}
+          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-xs lg:hidden transition-opacity duration-300"
+          aria-hidden="true"
+        />
+      )}
+      <Sidebar
+        currentPath={currentPath}
         onNavigate={setCurrentPath}
-        onToggleMobileMenu={() => setMobileMenuOpen(prev => !prev)}
-        isMobileMenuOpen={mobileMenuOpen}
+        isOpen={mobileMenuOpen}
+        onClose={() => setMobileMenuOpen(false)}
       />
-      <div className="flex-1 flex overflow-hidden relative min-h-0">
-        {/* Mobile Sidebar Backdrop Overlay */}
-        {mobileMenuOpen && (
-          <div
-            onClick={() => setMobileMenuOpen(false)}
-            className="fixed inset-0 z-40 bg-black/60 backdrop-blur-xs lg:hidden transition-opacity duration-300"
-            aria-hidden="true"
-          />
-        )}
-        <Sidebar
-          currentPath={currentPath}
+      <div className="flex-1 flex flex-col overflow-hidden relative min-w-0">
+        <Navbar
           onNavigate={setCurrentPath}
-          isOpen={mobileMenuOpen}
-          onClose={() => setMobileMenuOpen(false)}
+          onToggleMobileMenu={() => setMobileMenuOpen(prev => !prev)}
+          isMobileMenuOpen={mobileMenuOpen}
         />
         <main className="flex-1 overflow-y-auto p-3 sm:p-4 md:p-6 lg:p-8 max-w-7xl mx-auto w-full min-w-0 h-full">
           {renderActiveView()}

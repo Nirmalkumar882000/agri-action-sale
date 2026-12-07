@@ -35,6 +35,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
   const [formData, setFormData] = useState<MandiProfile>({ ...profile });
   const [newBranchInput, setNewBranchInput] = useState('');
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [activeProfileTab, setActiveProfileTab] = useState<'identity' | 'licensing' | 'tariff' | 'sheds-bank'>('identity');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   // Bank & UPI Settlement settings (stored in Mandi profile or local extension)
@@ -266,10 +267,34 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
         </div>
       </div>
 
+      {/* Profile Section Tabs */}
+      <div className="bg-card rounded-2xl border p-1.5 flex items-center gap-1 overflow-x-auto text-xs font-bold shadow-card">
+        {[
+          { key: 'identity', labelEn: 'Business Identity', labelTa: 'வர்த்தக அடையாளம்' },
+          { key: 'licensing', labelEn: 'Licensing & Tax', labelTa: 'உரிமம் & வரி' },
+          { key: 'tariff', labelEn: 'Tariff & Deductions', labelTa: 'கமிஷன் & கூலி' },
+          { key: 'sheds-bank', labelEn: 'Sheds & Banking', labelTa: 'மேடைகள் & வங்கி' },
+        ].map(tab => (
+          <button
+            key={tab.key}
+            type="button"
+            onClick={() => setActiveProfileTab(tab.key as any)}
+            className={`px-4 py-2 rounded-xl whitespace-nowrap transition-all cursor-pointer ${
+              activeProfileTab === tab.key
+                ? 'bg-primary text-primary-foreground shadow-xs font-bold'
+                : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+            }`}
+          >
+            {language === 'ta' ? tab.labelTa : tab.labelEn}
+          </button>
+        ))}
+      </div>
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Main Form: 8 Columns */}
         <div className="lg:col-span-8 space-y-6">
           {/* Card 1: Shop & Firm Identity */}
+          {activeProfileTab === 'identity' && (
           <div className="bg-white dark:bg-slate-900 p-5 sm:p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-center gap-2">
@@ -409,7 +434,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
             </div>
           </div>
 
+          )}
+
           {/* Card 2: Statutory Licensing & Tax Info */}
+          {activeProfileTab === 'licensing' && (
           <div className="bg-white dark:bg-slate-900 p-5 sm:p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-center gap-2">
@@ -474,7 +502,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
             </div>
           </div>
 
+          )}
+
           {/* Card 3: Mandi Tariff & Standard Commission Charges */}
+          {activeProfileTab === 'tariff' && (
           <div className="bg-white dark:bg-slate-900 p-5 sm:p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-center gap-2">
@@ -566,7 +597,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
             </div>
           </div>
 
+          )}
+
           {/* Card 4: Operating Shed Locations */}
+          {activeProfileTab === 'sheds-bank' && (
+          <>
           <div className="bg-white dark:bg-slate-900 p-5 sm:p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-center gap-2">
@@ -710,6 +745,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
               </div>
             </div>
           </div>
+          </>
+          )}
         </div>
 
         {/* Right Sidebar: 4 Columns (Live Simulator & Print Links) */}

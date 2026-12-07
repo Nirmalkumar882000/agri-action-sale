@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import {
   LayoutDashboard,
@@ -13,12 +13,14 @@ import {
   WalletCards,
   ReceiptText,
   Lock,
-  ChevronRight,
-  ShieldCheck,
+  ArrowRight,
   Store,
   BookOpen,
   X,
-  Sparkles,
+  Search,
+  Sprout,
+  ShoppingCart,
+  Wallet,
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -28,39 +30,35 @@ interface SidebarProps {
   onClose?: () => void;
 }
 
-interface NavSubLink {
-  path: string;
-  labelEn: string;
-  labelTa: string;
-}
-
 interface NavItem {
   id: string;
   path: string;
   labelEn: string;
   labelTa: string;
   icon: React.ComponentType<{ className?: string }>;
-  subLinks?: NavSubLink[];
 }
 
-interface NavSection {
+interface NavGroup {
+  id: string;
   titleEn: string;
   titleTa: string;
+  stageMeta: string;
+  icon: React.ComponentType<{ className?: string }>;
   items: NavItem[];
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({ currentPath, onNavigate, isOpen, onClose }) => {
   const { language, activeRole, hasPermission } = useApp();
+  const [searchQuery, setSearchQuery] = useState('');
+  const [isCollapsed, setIsCollapsed] = useState(false);
 
-  const handleNav = (path: string) => {
-    if (onClose) onClose();
-    onNavigate(path);
-  };
-
-  const sections: NavSection[] = [
+  const groups: NavGroup[] = [
     {
-      titleEn: 'CORE MANDI OPERATIONS',
-      titleTa: 'மண்டி முதன்மை செயல்பாடுகள்',
+      id: 'overview',
+      titleEn: 'OVERVIEW',
+      titleTa: 'முகப்பு',
+      stageMeta: 'Stage 1/5',
+      icon: LayoutDashboard,
       items: [
         {
           id: 'dashboard',
@@ -69,6 +67,22 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentPath, onNavigate, isOpe
           labelTa: 'மண்டி முகப்பு பலகை',
           icon: LayoutDashboard,
         },
+        {
+          id: 'profile',
+          path: '/profile',
+          labelEn: 'Mandi Profile & Settings',
+          labelTa: 'மண்டி சுயவிவரம் & அமைப்புகள்',
+          icon: Store,
+        },
+      ],
+    },
+    {
+      id: 'parties',
+      titleEn: 'PARTIES & CATALOG',
+      titleTa: 'தரப்பினர்கள் & பொருட்கள்',
+      stageMeta: 'Stage 2/5',
+      icon: ShoppingCart,
+      items: [
         {
           id: 'sellers',
           path: '/sellers',
@@ -79,7 +93,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentPath, onNavigate, isOpe
         {
           id: 'buyers',
           path: '/buyers',
-          labelEn: 'Buyers (Wholesale Traders)',
+          labelEn: 'Buyers',
           labelTa: 'வியாபாரிகள் (Traders)',
           icon: Building2,
         },
@@ -90,27 +104,38 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentPath, onNavigate, isOpe
           labelTa: 'விளைபொருட்கள் & ரகங்கள்',
           icon: PackageCheck,
         },
+      ],
+    },
+    {
+      id: 'auction',
+      titleEn: 'AUCTION FLOOR',
+      titleTa: 'ஏல மேடை',
+      stageMeta: 'Stage 3/5',
+      icon: Gavel,
+      items: [
         {
           id: 'offline',
           path: '/offline',
           labelEn: 'Mandi Floor Auction',
           labelTa: 'மண்டி நேரடி தரை ஏலம்',
           icon: Gavel,
-          subLinks: [
-            {
-              path: '/offline/live',
-              labelEn: 'Live Floor Calling Desk',
-              labelTa: 'நேரலை கூவல் மேடை',
-            },
-          ],
         },
         {
-          id: 'online',
-          path: '/online',
-          labelEn: 'Digital Remote Auction',
-          labelTa: 'டிஜிட்டல் ஆன்லைன் ஏலம்',
+          id: 'offline-live',
+          path: '/offline/live',
+          labelEn: 'Live Floor Calling Desk',
+          labelTa: 'நேரலை கூவல் மேடை',
           icon: Radio,
         },
+      ],
+    },
+    {
+      id: 'finance',
+      titleEn: 'LEDGER & REPORTS',
+      titleTa: 'கணக்கு & அறிக்கைகள்',
+      stageMeta: 'Stage 4/5',
+      icon: Wallet,
+      items: [
         {
           id: 'ledger',
           path: '/ledger',
@@ -125,18 +150,14 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentPath, onNavigate, isOpe
           labelTa: 'அறிக்கைகள் & பில்லிங்',
           icon: FileSpreadsheet,
         },
-        {
-          id: 'profile',
-          path: '/profile',
-          labelEn: 'Mandi Profile & Settings',
-          labelTa: 'மண்டி சுயவிவரம் & அமைப்புகள்',
-          icon: Store,
-        },
       ],
     },
     {
-      titleEn: 'WORKFORCE & STAFF SUITE',
+      id: 'workforce',
+      titleEn: 'WORKFORCE & STAFF',
       titleTa: 'பணியாளர் மேலாண்மை',
+      stageMeta: 'Stage 5/5',
+      icon: UserCheck,
       items: [
         {
           id: 'employee-details',
@@ -149,204 +170,309 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentPath, onNavigate, isOpe
           id: 'attendance',
           path: '/workforce/attendance',
           labelEn: 'Daily Shift Attendance',
-          labelTa: 'ஷிப்ட் வருகை பதிவு',
+          labelTa: 'தினசரி வருகை பதிவு',
           icon: CalendarCheck,
         },
         {
           id: 'advances',
           path: '/workforce/advances',
           labelEn: 'Staff Cash Advances',
-          labelTa: 'ரொக்க அட்வான்ஸ்',
+          labelTa: 'பணியாளர் முன்பணம்',
           icon: WalletCards,
         },
         {
           id: 'salary-payroll',
           path: '/workforce/salary-payroll',
-          labelEn: 'Salary & Payroll Engine',
-          labelTa: 'சம்பளம் & பேரோல்',
+          labelEn: 'Salary & Payroll',
+          labelTa: 'சம்பளம் & பட்டியல்',
           icon: ReceiptText,
         },
       ],
     },
   ];
 
+  const [activeGroupId, setActiveGroupId] = useState<string>(() => {
+    const found = groups.find(g => g.items.some(i => i.path === currentPath));
+    return found ? found.id : groups[0].id;
+  });
+
+  useEffect(() => {
+    const found = groups.find(g => g.items.some(i => i.path === currentPath));
+    if (found && found.id !== activeGroupId) {
+      setActiveGroupId(found.id);
+    }
+  }, [currentPath]);
+
+  const activeGroup = groups.find(g => g.id === activeGroupId) || groups[0];
+  const activeGroupIndex = groups.findIndex(g => g.id === activeGroupId);
+  const nextGroup = groups[(activeGroupIndex + 1) % groups.length];
+
+  const handleNav = (path: string) => {
+    const parent = groups.find(g => g.items.some(i => i.path === path));
+    if (parent) setActiveGroupId(parent.id);
+    if (onClose) onClose();
+    onNavigate(path);
+  };
+
+  const searchResults = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [];
+    const results: Array<{ groupLabel: string; item: NavItem }> = [];
+    groups.forEach(g => {
+      g.items.forEach(item => {
+        if (
+          item.labelEn.toLowerCase().includes(q) ||
+          item.labelTa.toLowerCase().includes(q) ||
+          g.titleEn.toLowerCase().includes(q)
+        ) {
+          results.push({ groupLabel: language === 'ta' ? g.titleTa : g.titleEn, item });
+        }
+      });
+    });
+    return results;
+  }, [searchQuery, language]);
+
   return (
     <aside
-      className={`fixed inset-y-0 left-0 z-50 lg:static w-72 lg:w-72 flex flex-col shrink-0 select-none transition-transform duration-300 ease-in-out bg-[#061e16] text-white border-r border-emerald-950/80 shadow-2xl h-full max-h-full overflow-hidden ${
-        isOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
-      }`}
+      className={`
+        fixed inset-y-0 left-0 z-50 bg-[#02181B] border-r border-[#083035]
+        flex h-full max-h-full overflow-hidden shrink-0 transition-all duration-300 ease-in-out
+        lg:static lg:translate-x-0
+        ${isCollapsed ? 'lg:w-[72px]' : 'w-[332px]'}
+        ${isOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'}
+      `}
     >
-      {/* Top Profile Card: Supervisor / Manager Info */}
-      <div className="p-3.5 mx-3 mt-3 rounded-2xl bg-white/5 border border-white/10 backdrop-blur-md flex items-center justify-between shadow-xs shrink-0">
-        <div
-          onClick={() => handleNav('/profile')}
-          className="flex items-center gap-3 cursor-pointer group min-w-0"
-          title="Click to view Mandi profile & settings"
+      {/* 72px Dark Icon Rail */}
+      <div className="flex w-[72px] shrink-0 flex-col items-center border-r border-[#083035] bg-[#02181B] py-3">
+        <button
+          type="button"
+          onClick={() => handleNav('/dashboard')}
+          title="KVS TRADERS"
+          className="mb-4 flex size-11 items-center justify-center rounded-2xl bg-[#F59E0B] text-[#062427] shadow-lg transition-all hover:scale-105 cursor-pointer"
         >
-          <div className="relative shrink-0">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-400 to-amber-500 text-slate-950 flex items-center justify-center font-black text-xs uppercase shadow-md shadow-amber-950/40 ring-2 ring-amber-400/30 group-hover:scale-105 transition-transform">
-              {activeRole.slice(0, 2).toUpperCase()}
-            </div>
-            <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 bg-emerald-400 border-2 border-[#061e16] rounded-full animate-pulse"></span>
-          </div>
+          <Sprout className="size-6 stroke-[2.5]" />
+        </button>
+
+        <div className="no-scrollbar flex flex-1 flex-col gap-3 overflow-y-auto py-1 w-full items-center">
+          {groups.map(group => {
+            const GroupIcon = group.icon;
+            const isActive = group.id === activeGroupId;
+            return (
+              <div key={group.id} className="relative flex w-full justify-center">
+                {isActive && (
+                  <span className="absolute left-0 top-1/2 -translate-y-1/2 h-6 w-1.5 rounded-r-full bg-[#F59E0B]" />
+                )}
+                <button
+                  type="button"
+                  title={language === 'ta' ? group.titleTa : group.titleEn}
+                  aria-label={group.titleEn}
+                  onClick={() => {
+                    setActiveGroupId(group.id);
+                    setSearchQuery('');
+                    setIsCollapsed(false);
+                    if (group.items.length > 0 && hasPermission(group.items[0].path)) {
+                      handleNav(group.items[0].path);
+                    }
+                  }}
+                  className={`flex size-11 items-center justify-center rounded-2xl transition-all cursor-pointer ${
+                    isActive
+                      ? 'bg-[#F59E0B] text-slate-950 shadow-md'
+                      : 'text-[#3F7B82] hover:bg-[#06282D] hover:text-white'
+                  }`}
+                >
+                  <GroupIcon className={`size-5 ${isActive ? 'stroke-[2.5]' : 'stroke-[1.8]'}`} />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* 260px Submenu Panel */}
+      {!isCollapsed && (
+      <div className="flex w-[260px] flex-1 flex-col bg-[#042024] px-4 py-4 text-slate-200 min-h-0">
+        {/* Brand Header */}
+        <div className="flex items-start justify-between">
           <div className="min-w-0">
-            <div className="text-xs font-black text-white leading-tight flex items-center gap-1.5 truncate">
-              <span>{activeRole}</span>
-              <span className="text-[10px] text-amber-400 font-semibold">• Mandi</span>
+            <div className="text-[16px] font-bold tracking-tight text-white truncate">
+              KVS TRADERS
             </div>
-            <div className="text-[10px] text-emerald-300/70 font-medium truncate group-hover:text-amber-200 transition-colors">
-              {language === 'ta' ? 'சுயவிவரம் & அமைப்புகள்' : 'Profile & Settings'}
+            <div className="text-[11px] text-[#4DD0C0]/80 truncate">
+              {language === 'ta' ? 'செயல்பாட்டு கட்டுப்பாடு' : 'Operations Control'}
             </div>
           </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (window.innerWidth < 1024 && onClose) {
+                onClose();
+              } else {
+                setIsCollapsed(true);
+              }
+            }}
+            aria-label="Collapse sidebar"
+            title="Collapse sidebar"
+            className="rounded-lg p-1 text-[#4DD0C0]/80 hover:bg-[#072F34] hover:text-white cursor-pointer"
+          >
+            <X className="size-4 lg:hidden" />
+            <span className="hidden lg:inline text-xs font-bold">&lt;</span>
+          </button>
         </div>
 
-        <div className="flex items-center gap-1.5">
-          <span className="text-[9px] px-2 py-0.5 rounded-full font-black tracking-wide uppercase bg-emerald-500/15 text-emerald-300 border border-emerald-400/30 flex items-center gap-1 shrink-0">
-            <ShieldCheck className="w-2.5 h-2.5 text-emerald-400" />
-            RBAC OK
-          </span>
-
-          {onClose && (
+        {/* Search Box */}
+        <div className="relative mt-3">
+          <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-[#3F7B82]" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={e => setSearchQuery(e.target.value)}
+            placeholder={language === 'ta' ? 'தேடுக…' : 'Search modules...'}
+            className="w-full rounded-xl border border-[#0D444B] bg-[#083238] py-2 pl-8 pr-7 text-xs text-white placeholder:text-[#4D868E] outline-none focus:border-[#F59E0B]/70"
+          />
+          {searchQuery && (
             <button
               type="button"
-              onClick={onClose}
-              className="lg:hidden p-1 rounded-lg text-emerald-200 hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0 ml-1"
-              aria-label="Close navigation"
+              onClick={() => setSearchQuery('')}
+              aria-label="Clear search"
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-[#4D868E] hover:text-white cursor-pointer"
             >
-              <X className="w-4 h-4" />
+              <X className="size-3.5" />
             </button>
           )}
         </div>
-      </div>
 
-      {/* Nav List with Clean Single-Line Items */}
-      <div className="flex-1 overflow-y-auto px-3 py-3 space-y-4 sidebar-green-scroll min-h-0">
-        {sections.map(sec => (
-          <div key={sec.titleEn} className="space-y-1">
-            {/* Section Header */}
-            <div className="px-2 pt-2 pb-1 text-[10px] font-black uppercase tracking-wider text-emerald-400/90 flex items-center gap-1.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0"></span>
-              <span>{language === 'ta' ? sec.titleTa : sec.titleEn}</span>
-            </div>
+        {/* Section Header */}
+        <div className="flex items-center justify-between pt-4 pb-2.5 px-1">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-[#F59E0B]">
+            {searchQuery
+              ? 'SEARCH RESULTS'
+              : language === 'ta'
+              ? activeGroup.titleTa
+              : activeGroup.titleEn}
+          </span>
+          <span className="text-[10px] font-medium text-[#4DD0C0]/70">
+            {searchQuery ? `${searchResults.length} found` : `${activeGroupIndex + 1}/${groups.length}`}
+          </span>
+        </div>
 
-            {/* Nav Items List */}
-            <nav className="space-y-1">
-              {sec.items.map(item => {
+        {/* Menu Items */}
+        <div className="scrollbar-thin flex-1 overflow-y-auto space-y-1.5 pr-1 min-h-0">
+          {searchQuery ? (
+            searchResults.length === 0 ? (
+              <div className="py-6 text-center text-xs text-[#3F7B82]">
+                No modules found…
+              </div>
+            ) : (
+              searchResults.map(({ groupLabel, item }, idx) => {
+                const Icon = item.icon;
+                const isActive = currentPath === item.path;
                 const allowed = hasPermission(item.path);
-                const isActive =
-                  currentPath === item.path ||
-                  (item.subLinks && item.subLinks.some(s => s.path === currentPath));
-                const label = language === 'ta' ? item.labelTa : item.labelEn;
-
-                if (!allowed) {
-                  return (
-                    <div
-                      key={item.id}
-                      className="flex items-center justify-between px-3 py-2 rounded-xl text-emerald-300/30 text-xs font-medium cursor-not-allowed bg-black/15 border-l-4 border-transparent pl-2.5"
-                      title={`Restricted for role: ${activeRole}`}
-                    >
-                      <div className="flex items-center gap-2.5 opacity-50 truncate min-w-0">
-                        <item.icon className="w-4 h-4 text-emerald-400/40 shrink-0" />
-                        <span className="line-through truncate">{label}</span>
-                      </div>
-                      <Lock className="w-3.5 h-3.5 text-emerald-400/40 shrink-0 ml-1" />
-                    </div>
-                  );
-                }
-
                 return (
-                  <div key={item.id} className="space-y-0.5">
-                    <button
-                      onClick={() => handleNav(item.path)}
-                      className={`relative w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold transition-all duration-150 text-left group cursor-pointer ${
-                        isActive
-                          ? 'bg-gradient-to-r from-emerald-600 to-green-600 text-white font-black shadow-md shadow-emerald-950/40 border-l-4 border-amber-400 pl-2.5'
-                          : 'text-emerald-100/90 hover:bg-white/8 hover:text-white font-semibold border-l-4 border-transparent pl-2.5'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                        <div
-                          className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-transform group-hover:scale-105 ${
-                            isActive
-                              ? 'bg-white/20 text-white shadow-xs'
-                              : 'bg-emerald-950/60 text-emerald-400 border border-emerald-800/40'
-                          }`}
-                        >
-                          <item.icon className="w-4 h-4" />
-                        </div>
-                        <span className="truncate">{label}</span>
-                      </div>
-                      <ChevronRight
-                        className={`w-3.5 h-3.5 shrink-0 transition-transform ${
-                          isActive
-                            ? 'text-white rotate-90'
-                            : 'text-emerald-400/40 group-hover:text-white group-hover:translate-x-0.5'
-                        }`}
-                      />
-                    </button>
-
-                    {/* Sublinks (e.g. Live Floor Calling Desk) */}
-                    {item.subLinks && item.subLinks.length > 0 && (
-                      <div className="ml-5 pl-3 border-l-2 border-emerald-800/60 space-y-1 pt-1 mt-0.5">
-                        {item.subLinks.map(sub => {
-                          const isSubActive = currentPath === sub.path;
-                          const subLabel = language === 'ta' ? sub.labelTa : sub.labelEn;
-                          return (
-                            <button
-                              key={sub.path}
-                              onClick={() => handleNav(sub.path)}
-                              className={`w-full flex items-center justify-between px-3 py-1.5 rounded-lg text-xs font-bold text-left transition-all cursor-pointer ${
-                                isSubActive
-                                  ? 'bg-amber-400 text-slate-950 font-black shadow-sm'
-                                  : 'text-emerald-200/90 hover:bg-white/8 hover:text-white'
-                              }`}
-                            >
-                              <span className="flex items-center gap-2 truncate">
-                                <span className="relative flex h-2 w-2 shrink-0">
-                                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
-                                  <span className="relative inline-flex rounded-full h-2 w-2 bg-red-500"></span>
-                                </span>
-                                <span className="truncate">{subLabel}</span>
-                              </span>
-                              <span
-                                className={`text-[9px] px-1.5 py-0.2 rounded-full font-black shrink-0 ml-1 ${
-                                  isSubActive
-                                    ? 'bg-slate-950 text-amber-400'
-                                    : 'bg-red-500 text-white animate-pulse'
-                                }`}
-                              >
-                                LIVE
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
+                  <button
+                    key={item.id}
+                    type="button"
+                    disabled={!allowed}
+                    style={{ animationDelay: `${idx * 35}ms` }}
+                    onClick={() => allowed && handleNav(item.path)}
+                    className={`nav-in w-full text-left transition-all ${
+                      !allowed ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'
+                    } ${
+                      isActive
+                        ? 'flex items-center gap-3 rounded-2xl bg-[#F59E0B] px-3.5 py-2.5 text-slate-950 shadow-sm'
+                        : 'group flex items-center gap-3 rounded-xl px-2 py-2 text-slate-200 hover:bg-[#072F34] hover:text-white'
+                    }`}
+                  >
+                    {isActive ? (
+                      <Icon className="size-4.5 stroke-[2.2] text-slate-950 shrink-0" />
+                    ) : (
+                      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#08353B] text-[#2DD4BF] group-hover:bg-[#0A3F46] group-hover:text-[#5EEAD4] transition-colors">
+                        <Icon className="size-4" />
+                      </span>
                     )}
-                  </div>
+                    <div className="min-w-0 flex-1">
+                      <div className={`text-[13px] leading-snug truncate ${isActive ? 'font-bold' : 'font-medium'}`}>
+                        {language === 'ta' ? item.labelTa : item.labelEn}
+                      </div>
+                      <div className={`text-[10px] truncate ${isActive ? 'text-slate-900/75' : 'text-[#4DD0C0]/70'}`}>
+                        {groupLabel}
+                      </div>
+                    </div>
+                  </button>
                 );
-              })}
-            </nav>
-          </div>
-        ))}
-      </div>
+              })
+            )
+          ) : (
+            activeGroup.items.map((item, idx) => {
+              const Icon = item.icon;
+              const isActive = currentPath === item.path;
+              const allowed = hasPermission(item.path);
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  disabled={!allowed}
+                  style={{ animationDelay: `${idx * 40}ms` }}
+                  onClick={() => allowed && handleNav(item.path)}
+                  className={`nav-in w-full text-left transition-all ${
+                    !allowed ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'
+                  } ${
+                    isActive
+                      ? 'flex items-center gap-3 rounded-2xl bg-[#F59E0B] px-3.5 py-2.5 text-slate-950 shadow-sm'
+                      : 'group flex items-center gap-3 rounded-xl px-2 py-2 text-slate-200 hover:bg-[#072F34] hover:text-white'
+                  }`}
+                >
+                  {isActive ? (
+                    <Icon className="size-4.5 stroke-[2.2] text-slate-950 shrink-0" />
+                  ) : (
+                    <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#08353B] text-[#2DD4BF] group-hover:bg-[#0A3F46] group-hover:text-[#5EEAD4] transition-colors">
+                      <Icon className="size-4" />
+                    </span>
+                  )}
+                  <span className={`text-[13px] leading-snug truncate flex-1 ${isActive ? 'font-bold' : 'font-medium'}`}>
+                    {language === 'ta' ? item.labelTa : item.labelEn}
+                  </span>
+                  {!allowed && <Lock className="size-3.5 text-slate-500 shrink-0" />}
+                </button>
+              );
+            })
+          )}
+        </div>
 
-      {/* Footer Branding Info */}
-      <div className="p-3 border-t border-white/10 bg-black/25 text-[11px] text-emerald-200/80 flex items-center justify-between backdrop-blur-xs shrink-0">
-        <div className="flex items-center gap-2">
-          <div className="w-6 h-6 rounded-lg bg-emerald-600/40 flex items-center justify-center text-amber-300 shadow-xs">
-            <Sparkles className="w-3.5 h-3.5" />
+        {/* Next Stage Card */}
+        <div className="mt-4 pt-3 border-t border-[#083035]">
+          <button
+            type="button"
+            onClick={() => handleNav(nextGroup.items[0].path)}
+            className="group flex w-full items-center justify-between rounded-xl bg-[#083238] hover:bg-[#0C4952] border border-[#0D444B] p-3 text-xs text-white shadow-sm transition-all cursor-pointer"
+          >
+            <div className="text-left min-w-0">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-[#4DD0C0]/70">
+                NEXT STAGE
+              </div>
+              <div className="text-xs font-bold text-white truncate mt-0.5">
+                {language === 'ta' ? nextGroup.titleTa : nextGroup.titleEn}
+              </div>
+            </div>
+            <ArrowRight className="size-4 shrink-0 text-[#F59E0B] transition-transform group-hover:translate-x-0.5" />
+          </button>
+        </div>
+
+        {/* User Footer */}
+        <div className="mt-3 flex items-center gap-2.5 pt-2">
+          <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#08353B] text-xs font-bold text-[#4DD0C0]">
+            {activeRole.substring(0, 2).toUpperCase()}
           </div>
-          <div>
-            <div className="font-extrabold text-white text-xs leading-none">KVS Banana Mandi</div>
-            <div className="text-[9px] text-emerald-300/70 font-medium mt-0.5">
-              வாழைக்காய் & இலை மையம்
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-white truncate">
+              {activeRole}
+            </div>
+            <div className="text-[10px] text-[#4DD0C0]/70 truncate">
+              Mandi Admin
             </div>
           </div>
         </div>
-        <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-white/10 text-emerald-200 border border-white/10">
-          v2.1
-        </span>
       </div>
+      )}
     </aside>
   );
 };

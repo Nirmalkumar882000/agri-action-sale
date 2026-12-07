@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { Seller } from '../types';
+import { TAMIL_NADU_DISTRICTS, DISTRICT_NAMES } from '../utils/tamilNaduData';
 import {
   Users,
   UserPlus,
@@ -355,22 +356,40 @@ export const SellersView: React.FC<SellersViewProps> = ({ onNavigate }) => {
                     />
                   </div>
                   <div>
-                    <label className="block text-slate-600 font-semibold mb-1">Taluk</label>
-                    <input
-                      type="text"
-                      value={formData.taluk}
-                      onChange={e => setFormData({ ...formData, taluk: e.target.value })}
-                      className="w-full px-3 py-1.5 rounded-lg border border-slate-300 focus:outline-hidden focus:border-emerald-600"
-                    />
+                    <label className="block text-slate-600 font-semibold mb-1">District (Tamil Nadu)</label>
+                    <select
+                      value={formData.district}
+                      onChange={e => {
+                        const newDistrict = e.target.value;
+                        const taluks = TAMIL_NADU_DISTRICTS[newDistrict] || [];
+                        setFormData({
+                          ...formData,
+                          district: newDistrict,
+                          taluk: taluks[0] || '',
+                        });
+                      }}
+                      className="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white focus:outline-hidden focus:border-emerald-600 cursor-pointer"
+                    >
+                      {DISTRICT_NAMES.map(dist => (
+                        <option key={dist} value={dist}>
+                          {dist}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                   <div>
-                    <label className="block text-slate-600 font-semibold mb-1">District</label>
-                    <input
-                      type="text"
-                      value={formData.district}
-                      onChange={e => setFormData({ ...formData, district: e.target.value })}
-                      className="w-full px-3 py-1.5 rounded-lg border border-slate-300 focus:outline-hidden focus:border-emerald-600"
-                    />
+                    <label className="block text-slate-600 font-semibold mb-1">Taluk</label>
+                    <select
+                      value={formData.taluk}
+                      onChange={e => setFormData({ ...formData, taluk: e.target.value })}
+                      className="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white focus:outline-hidden focus:border-emerald-600 cursor-pointer"
+                    >
+                      {(TAMIL_NADU_DISTRICTS[formData.district] || [formData.taluk]).map(t => (
+                        <option key={t} value={t}>
+                          {t}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 </div>
               </div>

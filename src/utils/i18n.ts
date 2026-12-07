@@ -16,7 +16,7 @@ export const translations: Record<Language, Record<string, string>> = {
     // Navigation
     navDashboard: 'Mandi Dashboard',
     navSellers: 'Farmers (Sellers / விவசாயிகள்)',
-    navBuyers: 'Buyers (Wholesale Traders / வியாபாரிகள்)',
+    navBuyers: 'Buyers (வியாபாரிகள்)',
     navProducts: 'Commodities & Products (விளைபொருட்கள்)',
     navOfflineAuction: 'Mandi Floor Auction (Manual)',
     navOfflineLive: 'Live Floor Calling Desk',
@@ -46,11 +46,11 @@ export const translations: Record<Language, Record<string, string>> = {
 
     // Sellers
     sellerManagement: 'Farmer (Supplier / Seller) Management',
-    sellerSubtitle: 'Onboard banana farmers, verify bank details for direct payout, and track inward volumes.',
-    addSeller: '+ Add Banana Farmer',
-    totalFarmers: 'Total Banana Farmers',
+    sellerSubtitle: 'Onboard farmers, verify bank details for direct payout, and track inward produce volumes.',
+    addSeller: '+ Add Farmer',
+    totalFarmers: 'Total Farmers',
     activeInwardFarmers: 'Active Arrived Farmers',
-    totalProduceSupplied: 'Total Supplied Bunches/Bundles',
+    totalProduceSupplied: 'Total Supplied Volume',
     pendingPayouts: 'Pending Farmer Dues',
     farmerCode: 'Farmer Code',
     farmerName: 'Farmer Name',
@@ -65,9 +65,9 @@ export const translations: Record<Language, Record<string, string>> = {
     saveFarmer: 'Save Farmer Profile',
 
     // Buyers
-    buyerManagement: 'Wholesale Buyer (Merchant) Management',
-    buyerSubtitle: 'Register licensed wholesale buyers, configure credit limits, verify deposits, and track dues.',
-    addBuyer: '+ Add Wholesale Trader',
+    buyerManagement: 'Buyer Management',
+    buyerSubtitle: 'Register licensed buyers, configure credit limits, verify deposits, and track dues.',
+    addBuyer: '+ Add Buyer',
     totalTraders: 'Registered Traders',
     totalSecurityDeposits: 'Total Security Deposits',
     creditUtilized: 'Credit Ceiling Utilized',

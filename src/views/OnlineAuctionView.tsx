@@ -300,7 +300,7 @@ export const OnlineAuctionView: React.FC<OnlineAuctionViewProps> = ({ onNavigate
                 {/* Active Bidder Selection */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-700">
                   <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                    <span>Place Bid as Wholesale Trader:</span>
+                    <span>Place Bid as Buyer:</span>
                   </label>
                   <select
                     value={activeBidderId}

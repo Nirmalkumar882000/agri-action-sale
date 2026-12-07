@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 import {
   TrendingUp,
@@ -38,11 +38,51 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
 
   const [selectedA5Receipt, setSelectedA5Receipt] = useState<AuctionTransaction | null>(null);
   const [selectedPosReceipt, setSelectedPosReceipt] = useState<AuctionTransaction | null>(null);
+  const [dateFilter, setDateFilter] = useState<'all' | 'today' | 'week' | 'month' | 'year' | 'custom'>('all');
+  const [customFrom, setCustomFrom] = useState('');
+  const [customTo, setCustomTo] = useState('');
+
+  const parseTxDate = (dateStr: string) => {
+    if (!dateStr) return 0;
+    if (dateStr.includes('/')) {
+      const [d, m, y] = dateStr.split('/').map(Number);
+      return new Date(y, m - 1, d).getTime();
+    }
+    return new Date(dateStr).getTime() || 0;
+  };
+
+  const filteredTransactions = useMemo(() => {
+    if (dateFilter === 'all') return transactions;
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const endOfToday = startOfToday + 86400000 - 1;
+
+    return transactions.filter(tx => {
+      const txTime = parseTxDate(tx.date);
+      if (!txTime) return true;
+      if (dateFilter === 'today') return txTime >= startOfToday && txTime <= endOfToday;
+      if (dateFilter === 'week') return txTime >= startOfToday - 7 * 86400000 && txTime <= endOfToday;
+      if (dateFilter === 'month') {
+        const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+        return txTime >= startOfMonth && txTime <= endOfToday;
+      }
+      if (dateFilter === 'year') {
+        const startOfYear = new Date(now.getFullYear(), 0, 1).getTime();
+        return txTime >= startOfYear && txTime <= endOfToday;
+      }
+      if (dateFilter === 'custom') {
+        const from = customFrom ? new Date(customFrom).getTime() : 0;
+        const to = customTo ? new Date(customTo).getTime() + 86400000 - 1 : Infinity;
+        return txTime >= from && txTime <= to;
+      }
+      return true;
+    });
+  }, [transactions, dateFilter, customFrom, customTo]);
 
   // Computed metrics
   const totalInwardUnits = lots.reduce((sum, l) => sum + l.availableQuantity, 0);
-  const totalFloorTurnover = transactions.reduce((sum, tx) => sum + tx.grossAmount, 0);
-  const totalCommission = transactions.reduce((sum, tx) => sum + tx.commissionAmount, 0);
+  const totalFloorTurnover = filteredTransactions.reduce((sum, tx) => sum + tx.grossAmount, 0);
+  const totalCommission = filteredTransactions.reduce((sum, tx) => sum + tx.commissionAmount, 0);
   const pendingFarmerPayouts = sellers.reduce((sum, s) => sum + s.payoutBalance, 0);
   const liveOnlineAuctionsCount = onlineAuctions.filter(a => a.status === 'Live').length;
 
@@ -93,6 +133,54 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
         <div className="absolute -right-6 -bottom-8 opacity-10 pointer-events-none select-none text-9xl">
           🍌
         </div>
+      </div>
+
+      {/* Date Filter Bar */}
+      <div className="bg-card rounded-2xl border p-3 shadow-xs flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-xs font-bold text-muted-foreground mr-1">
+            {language === 'ta' ? 'தேதி வடிகட்டி:' : 'Period:'}
+          </span>
+          {[
+            { key: 'all', label: 'All' },
+            { key: 'today', label: 'Today' },
+            { key: 'week', label: 'Week' },
+            { key: 'month', label: 'Monthly' },
+            { key: 'year', label: 'Yearly' },
+            { key: 'custom', label: 'Custom' },
+          ].map(item => (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => setDateFilter(item.key as any)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                dateFilter === item.key
+                  ? 'bg-primary text-primary-foreground shadow-xs'
+                  : 'bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground'
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+
+        {dateFilter === 'custom' && (
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <input
+              type="date"
+              value={customFrom}
+              onChange={e => setCustomFrom(e.target.value)}
+              className="px-2.5 py-1.5 rounded-lg border border-input bg-background text-foreground font-medium"
+            />
+            <span className="text-muted-foreground font-bold">to</span>
+            <input
+              type="date"
+              value={customTo}
+              onChange={e => setCustomTo(e.target.value)}
+              className="px-2.5 py-1.5 rounded-lg border border-input bg-background text-foreground font-medium"
+            />
+          </div>
+        )}
       </div>
 
       {/* KPI Cards */}
@@ -201,7 +289,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
             className="flex items-center gap-2 p-3 rounded-lg bg-slate-50 dark:bg-slate-800/60 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-bold transition-all text-left cursor-pointer"
           >
             <Package className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-            <span>{t('actionNewInward')}</span>
+            <span>{language === 'ta' ? 'விளைபொருட்கள்' : 'Commodities & Products'}</span>
           </button>
           <button
             onClick={() => onNavigate('/ledger')}
@@ -224,6 +312,111 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
             <WalletCards className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
             <span>{t('actionRecordAdvance')}</span>
           </button>
+        </div>
+      </div>
+
+      {/* Analytics & Charts Row (Dark Teal + Amber Palette) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Left 7 Cols: Weekly Auction Turnover Bar Chart */}
+        <div className="lg:col-span-7 bg-card rounded-2xl border p-5 shadow-card">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
+            <div>
+              <h3 className="text-sm font-bold text-foreground">
+                {language === 'ta' ? 'வாராந்திர ஏல விற்பனை & அளவு' : 'Weekly Auction Turnover & Volume'}
+              </h3>
+              <p className="text-xs text-muted-foreground">
+                Daily gross sales (₹) across Main Shed 1 & South Shed 2
+              </p>
+            </div>
+            <div className="flex items-center gap-3 text-[11px] font-semibold">
+              <span className="flex items-center gap-1.5 text-foreground">
+                <span className="size-2.5 rounded-full bg-[#0B7A72]" />
+                Turnover (₹)
+              </span>
+              <span className="flex items-center gap-1.5 text-foreground">
+                <span className="size-2.5 rounded-full bg-[#EFAE2E]" />
+                Peak Day
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-end justify-between gap-3 h-44 pt-4 px-1 border-b border-border/60">
+            {[
+              { day: 'Mon', amount: '₹42.5k', h: '52%', color: '#0B7A72' },
+              { day: 'Tue', amount: '₹58.2k', h: '70%', color: '#0B7A72' },
+              { day: 'Wed', amount: '₹39.8k', h: '48%', color: '#0B7A72' },
+              { day: 'Thu', amount: '₹69.4k', h: '84%', color: '#0B7A72' },
+              { day: 'Fri', amount: '₹51.2k', h: '64%', color: '#0B7A72' },
+              { day: 'Sat', amount: '₹78.9k', h: '95%', color: '#EFAE2E' },
+              { day: 'Sun', amount: '₹34.1k', h: '42%', color: '#0B7A72' },
+            ].map(bar => (
+              <div key={bar.day} className="group flex flex-1 flex-col items-center gap-1.5 h-full justify-end">
+                <span className="text-[10px] font-mono font-bold text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity">
+                  {bar.amount}
+                </span>
+                <div
+                  className="w-full max-w-9 rounded-t-lg transition-all duration-200 group-hover:opacity-85"
+                  style={{ height: bar.h, backgroundColor: bar.color }}
+                  title={`${bar.day}: ${bar.amount}`}
+                />
+              </div>
+            ))}
+          </div>
+          <div className="flex items-center justify-between gap-3 pt-2 px-1">
+            {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => (
+              <span key={d} className="flex-1 text-center text-[11px] font-semibold text-muted-foreground">
+                {d}
+              </span>
+            ))}
+          </div>
+        </div>
+
+        {/* Right 5 Cols: Commodity Mix Donut Chart */}
+        <div className="lg:col-span-5 bg-card rounded-2xl border p-5 shadow-card flex flex-col justify-between">
+          <div>
+            <h3 className="text-sm font-bold text-foreground">
+              {language === 'ta' ? 'விளைபொருள் விற்பனை பங்கு' : 'Commodity Mix Breakdown'}
+            </h3>
+            <p className="text-xs text-muted-foreground">
+              Share of total auction volume by produce category
+            </p>
+          </div>
+
+          <div className="my-4 flex items-center justify-center gap-6">
+            {/* SVG Donut Chart */}
+            <div className="relative size-36 shrink-0">
+              <svg viewBox="0 0 36 36" className="size-full -rotate-90">
+                <circle cx="18" cy="18" r="15.915" fill="transparent" stroke="#0B7A72" strokeWidth="3.8" strokeDasharray="38 62" strokeDashoffset="0" />
+                <circle cx="18" cy="18" r="15.915" fill="transparent" stroke="#EFAE2E" strokeWidth="3.8" strokeDasharray="24 76" strokeDashoffset="-38" />
+                <circle cx="18" cy="18" r="15.915" fill="transparent" stroke="#2A6BB5" strokeWidth="3.8" strokeDasharray="18 82" strokeDashoffset="-62" />
+                <circle cx="18" cy="18" r="15.915" fill="transparent" stroke="#24894A" strokeWidth="3.8" strokeDasharray="12 88" strokeDashoffset="-80" />
+                <circle cx="18" cy="18" r="15.915" fill="transparent" stroke="#D9573B" strokeWidth="3.8" strokeDasharray="8 92" strokeDashoffset="-92" />
+              </svg>
+              <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+                <span className="text-[10px] font-semibold text-muted-foreground uppercase">Total</span>
+                <span className="text-base font-bold text-foreground tabular-nums">1,010</span>
+              </div>
+            </div>
+
+            {/* Legend */}
+            <div className="space-y-2 text-xs flex-1 min-w-0">
+              {[
+                { label: 'Nadu Banana', pct: '38%', color: '#0B7A72' },
+                { label: 'Poovan Leaves', pct: '24%', color: '#EFAE2E' },
+                { label: 'Red Banana', pct: '18%', color: '#2A6BB5' },
+                { label: 'Nendran', pct: '12%', color: '#24894A' },
+                { label: 'Vegetables', pct: '8%', color: '#D9573B' },
+              ].map(item => (
+                <div key={item.label} className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-2 truncate text-foreground font-medium">
+                    <span className="size-2.5 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                  <span className="font-mono font-bold text-muted-foreground tabular-nums">{item.pct}</span>
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
       </div>
 

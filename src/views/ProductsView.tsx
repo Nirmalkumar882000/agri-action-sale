@@ -152,7 +152,21 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
     addNotification,
   } = useApp();
 
-  const [activeTab, setActiveTab] = useState<'varieties' | 'inward-lots'>('varieties');
+  const [activeTab, setActiveTab] = useState<'varieties' | 'inward-lots' | 'categories'>('varieties');
+  const [categoriesList, setCategoriesList] = useState<string[]>([
+    'Fruits (பழங்கள்)',
+    'Vegetables (காய்கறிகள்)',
+    'Plantation & Cash (தோட்டப் பயிர்கள்)',
+    'Commercial & Leaves (இலைகள் & வர்த்தகம்)',
+    'Flowers (மலர்கள்)',
+    'Spices & Condiments (நறுமணப் பொருட்கள்)',
+    'Grains & Pulses (தானியங்கள்)',
+    'General (பொதுவானவை)',
+  ]);
+  const [newCategoryName, setNewCategoryName] = useState('');
+  const [editingCategoryIndex, setEditingCategoryIndex] = useState<number | null>(null);
+  const [editingCategoryValue, setEditingCategoryValue] = useState('');
+  const [showAddCategoryModal, setShowAddCategoryModal] = useState(false);
   const [selectedFilter, setSelectedFilter] = useState<string>('All');
   const [lotStatusFilter, setLotStatusFilter] = useState<'all' | 'available' | 'sold'>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -365,41 +379,6 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* Quick Preset Templates Dropdown or Button */}
-          <div className="relative group">
-            <button
-              type="button"
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition-all border border-slate-200 dark:border-slate-700 cursor-pointer"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-              <span>{language === 'ta' ? 'விளைபொருள் மாதிரிகள்' : 'Sample Commodities'}</span>
-            </button>
-            <div className="absolute right-0 mt-1 w-64 bg-white dark:bg-slate-900 rounded-xl shadow-xl border border-slate-200 dark:border-slate-800 p-2 z-50 hidden group-hover:block space-y-1">
-              <div className="text-[10px] font-bold text-slate-400 px-2 py-1 uppercase">
-                1-Click Add Other Commodities:
-              </div>
-              {PRESET_COMMODITY_TEMPLATES.map(tpl => (
-                <button
-                  key={tpl.variety}
-                  type="button"
-                  onClick={() => handleLoadTemplate(tpl)}
-                  className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs hover:bg-emerald-50 dark:hover:bg-emerald-950/60 text-slate-800 dark:text-slate-200 font-medium flex items-center justify-between"
-                >
-                  <span className="truncate">{tpl.name}</span>
-                  <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400">+{tpl.unit?.split(' ')[0]}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <button
-            onClick={() => setShowInwardLotModal(true)}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black transition-all shadow-md shadow-amber-500/20 cursor-pointer"
-          >
-            <Truck className="w-4 h-4" />
-            <span>{language === 'ta' ? '+ புதிய வரத்து பதிவு' : '+ Inward Produce Entry'}</span>
-          </button>
-
           <button
             onClick={() => setShowAddProductModal(true)}
             className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition-all shadow-md shadow-emerald-700/20 cursor-pointer"
@@ -412,53 +391,52 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
 
       {/* Main Tabs */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-200 dark:border-slate-800 px-4 pt-3 bg-slate-50/50 dark:bg-slate-950/50 gap-2">
-          <div className="flex items-center gap-4 text-xs font-bold">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-border px-4 py-3 bg-muted/30 gap-3">
+          <div className="inline-flex items-center gap-1 rounded-xl bg-muted p-1 text-xs font-semibold">
             <button
               onClick={() => setActiveTab('varieties')}
-              className={`pb-3 border-b-2 transition-all flex items-center gap-1.5 cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-lg transition-all flex items-center gap-2 cursor-pointer ${
                 activeTab === 'varieties'
-                  ? 'border-emerald-600 text-emerald-800 dark:text-emerald-400 font-black'
-                  : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                  ? 'bg-card text-foreground shadow-xs font-bold'
+                  : 'text-muted-foreground hover:text-foreground'
               }`}
             >
-              <span>{language === 'ta' ? 'விளைபொருட்கள் & ரகங்கள் பட்டியல்' : 'Commodity Catalog & Benchmark Rates'}</span>
-              <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200">
+              <span>{language === 'ta' ? 'விளைபொருட்கள் பட்டியல்' : 'Commodity Catalog'}</span>
+              <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono ${
+                activeTab === 'varieties' ? 'bg-primary/15 text-primary' : 'bg-background text-muted-foreground'
+              }`}>
                 {products.length}
               </span>
             </button>
             <button
-              onClick={() => setActiveTab('inward-lots')}
-              className={`pb-3 border-b-2 transition-all flex items-center gap-1.5 cursor-pointer ${
-                activeTab === 'inward-lots'
-                  ? 'border-emerald-600 text-emerald-800 dark:text-emerald-400 font-black'
-                  : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+              onClick={() => setActiveTab('categories')}
+              className={`px-3.5 py-1.5 rounded-lg transition-all flex items-center gap-2 cursor-pointer ${
+                activeTab === 'categories'
+                  ? 'bg-card text-foreground shadow-xs font-bold'
+                  : 'text-muted-foreground hover:text-foreground'
               }`}
             >
-              <span>{language === 'ta' ? 'வந்தடைந்த விளைபொருள் வரத்து' : 'Arrived Produce Lots'}</span>
-              <div className="flex items-center gap-1 font-mono text-[10px]">
-                <span className="px-1.5 py-0.2 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-900 dark:text-emerald-300 font-bold">
-                  {availableLotsCount} Avail
-                </span>
-                {soldLotsCount > 0 && (
-                  <span className="px-1.5 py-0.2 rounded-full bg-amber-100 dark:bg-amber-950 text-amber-900 dark:text-amber-300 font-bold">
-                    {soldLotsCount} Sold
-                  </span>
-                )}
-              </div>
+              <span>{language === 'ta' ? 'வகைகள் (Categories)' : 'Categories'}</span>
+              <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono ${
+                activeTab === 'categories' ? 'bg-primary/15 text-primary' : 'bg-background text-muted-foreground'
+              }`}>
+                {categoriesList.length}
+              </span>
             </button>
           </div>
 
-          <div className="relative w-full sm:w-64 pb-2">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+          {activeTab === 'varieties' && (
+          <div className="relative w-full sm:w-64">
+            <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               placeholder="Search commodity, variety, code..."
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
-              className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs focus:outline-hidden focus:border-emerald-500 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+              className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-input text-xs focus:outline-hidden focus:border-primary bg-background text-foreground"
             />
           </div>
+          )}
         </div>
 
         {/* Tab 1: Varieties Master Table */}
@@ -498,10 +476,6 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                     <th className="py-3 px-4">பிரிவு (Packaging / Type)</th>
                     <th className="py-3 px-4">{t('unit')}</th>
                     <th className="py-3 px-4 text-right text-emerald-800 dark:text-emerald-400">அடிப்படை விலை (Benchmark)</th>
-                    <th className="py-3 px-4 text-right">வாடகை (Rent)</th>
-                    <th className="py-3 px-4 text-right">கூலி (Coolie)</th>
-                    <th className="py-3 px-4 text-right">மகிமை (Magimai)</th>
-                    <th className="py-3 px-4 text-center">கமிஷன்</th>
                     <th className="py-3 px-4 text-center">Actions</th>
                   </tr>
                 </thead>
@@ -557,18 +531,6 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                           ) : (
                             `₹${p.baseRatePerUnit.toFixed(2)}`
                           )}
-                        </td>
-                        <td className="py-3 px-4 text-right font-mono text-slate-600 dark:text-slate-400">
-                          ₹{p.rentRatePerUnit}
-                        </td>
-                        <td className="py-3 px-4 text-right font-mono text-slate-600 dark:text-slate-400">
-                          ₹{p.coolieRatePerUnit}
-                        </td>
-                        <td className="py-3 px-4 text-right font-mono text-slate-600 dark:text-slate-400">
-                          ₹{p.magimaiRatePerUnit}
-                        </td>
-                        <td className="py-3 px-4 text-center font-mono font-bold">
-                          {p.commissionPercent}%
                         </td>
                         <td className="py-3 px-4 text-center">
                           {isEditing ? (
@@ -787,7 +749,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                               </div>
 
                               <div className="font-extrabold text-slate-900 dark:text-white truncate">
-                                {tx ? tx.buyerTradeName : 'Wholesale Buyer'}
+                                {tx ? tx.buyerTradeName : 'Buyer'}
                               </div>
 
                               <div className="grid grid-cols-2 gap-1.5 pt-1 border-t border-amber-200/60 dark:border-slate-700/60 text-[11px] font-mono">
@@ -883,7 +845,184 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
             </div>
           </div>
         )}
+        {activeTab === 'categories' && (
+          <div className="p-4 sm:p-6 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 className="font-bold text-sm text-slate-900 dark:text-white">
+                  {language === 'ta' ? 'பொருள் வகைகள் மேலாண்மை' : 'Commodity Categories Management'}
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Add, update, or remove commodity categories used across the catalog.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setNewCategoryName('');
+                  setShowAddCategoryModal(true);
+                }}
+                className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer flex items-center gap-1.5"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Category</span>
+              </button>
+            </div>
+
+            <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 dark:bg-slate-800/50 text-slate-500 font-bold uppercase tracking-wider border-b border-slate-200 dark:border-slate-800">
+                  <tr>
+                    <th className="py-3 px-4 w-16">S.No</th>
+                    <th className="py-3 px-4">Category Name</th>
+                    <th className="py-3 px-4 text-center w-36">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {categoriesList.map((cat, idx) => {
+                    const isEditingCat = editingCategoryIndex === idx;
+                    return (
+                      <tr key={cat + idx} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                        <td className="py-3 px-4 font-mono text-slate-500">{idx + 1}</td>
+                        <td className="py-3 px-4 font-semibold text-slate-900 dark:text-white">
+                          {isEditingCat ? (
+                            <input
+                              type="text"
+                              value={editingCategoryValue}
+                              onChange={e => setEditingCategoryValue(e.target.value)}
+                              className="w-full max-w-md px-2.5 py-1 rounded-lg border border-emerald-500 bg-white dark:bg-slate-800 text-xs"
+                            />
+                          ) : (
+                            cat
+                          )}
+                        </td>
+                        <td className="py-3 px-4 text-center">
+                          {isEditingCat ? (
+                            <div className="flex items-center justify-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const trimmed = editingCategoryValue.trim();
+                                  if (trimmed) {
+                                    const next = [...categoriesList];
+                                    next[idx] = trimmed;
+                                    setCategoriesList(next);
+                                  }
+                                  setEditingCategoryIndex(null);
+                                }}
+                                className="px-2.5 py-1 rounded-lg bg-emerald-700 text-white text-[11px] font-bold cursor-pointer"
+                              >
+                                Save
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingCategoryIndex(null)}
+                                className="px-2.5 py-1 rounded-lg bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-bold cursor-pointer"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="flex items-center justify-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingCategoryIndex(idx);
+                                  setEditingCategoryValue(cat);
+                                }}
+                                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-emerald-700 cursor-pointer"
+                                title="Edit Category"
+                              >
+                                <Edit2 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setCategoriesList(categoriesList.filter((_, i) => i !== idx));
+                                }}
+                                className="p-1.5 rounded-lg text-slate-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 hover:text-rose-600 cursor-pointer"
+                                title="Remove Category"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
       </div>
+
+      {/* Add Category Popup Modal */}
+      {showAddCategoryModal && (
+        <div className="fixed inset-0 z-[9999] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden animate-in zoom-in-95 duration-150">
+            <div className="bg-emerald-800 text-white px-5 py-4 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Plus className="w-4 h-4 text-emerald-300" />
+                <h3 className="font-extrabold text-sm">
+                  {language === 'ta' ? 'புதிய வகை சேர்க்க' : 'Add Commodity Category'}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAddCategoryModal(false)}
+                className="p-1 rounded-md text-emerald-200 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form
+              onSubmit={e => {
+                e.preventDefault();
+                const trimmed = newCategoryName.trim();
+                if (!trimmed) return;
+                if (!categoriesList.includes(trimmed)) {
+                  setCategoriesList([...categoriesList, trimmed]);
+                }
+                setNewCategoryName('');
+                setShowAddCategoryModal(false);
+              }}
+              className="p-5 space-y-4 text-xs"
+            >
+              <div>
+                <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1.5">
+                  Category Name (English / Tamil) <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  autoFocus
+                  value={newCategoryName}
+                  onChange={e => setNewCategoryName(e.target.value)}
+                  placeholder="e.g. Dry Fruits (உலர் பழங்கள்)"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-hidden focus:border-emerald-600"
+                />
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setShowAddCategoryModal(false)}
+                  className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold cursor-pointer"
+                >
+                  Save Category
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Add Commodity Modal */}
       {showAddProductModal && (
@@ -913,7 +1052,14 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                     required
                     placeholder="e.g. Tomato, Mango, Banana, Onion..."
                     value={productForm.name}
-                    onChange={e => setProductForm({ ...productForm, name: e.target.value })}
+                    onChange={e => {
+                      const nameVal = e.target.value;
+                      setProductForm({
+                        ...productForm,
+                        name: nameVal,
+                        variety: nameVal.trim().toUpperCase(),
+                      });
+                    }}
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
                   />
                 </div>
@@ -952,7 +1098,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                     onChange={e => setProductForm({ ...productForm, category: e.target.value as CommodityCategory })}
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 font-bold bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
                   >
-                    {COMMODITY_CATEGORIES.map(cat => (
+                    {categoriesList.map(cat => (
                       <option key={cat} value={cat}>
                         {cat}
                       </option>
@@ -1016,48 +1162,6 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                     value={productForm.baseRatePerUnit}
                     onChange={e => setProductForm({ ...productForm, baseRatePerUnit: Number(e.target.value) })}
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 font-mono font-bold text-emerald-800 dark:text-emerald-400 bg-white dark:bg-slate-800"
-                  />
-                </div>
-                <div>
-                  <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1">Commission (%)</label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={25}
-                    step="0.5"
-                    value={productForm.commissionPercent}
-                    onChange={e => setProductForm({ ...productForm, commissionPercent: Number(e.target.value) })}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 font-mono bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
-                <div>
-                  <label className="block text-slate-500 font-medium mb-1 text-[10px]">வாடகை Rent (₹)</label>
-                  <input
-                    type="number"
-                    value={productForm.rentRatePerUnit}
-                    onChange={e => setProductForm({ ...productForm, rentRatePerUnit: Number(e.target.value) })}
-                    className="w-full px-2 py-1 rounded-md border border-slate-300 dark:border-slate-700 font-mono bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-slate-500 font-medium mb-1 text-[10px]">கூலி Coolie (₹)</label>
-                  <input
-                    type="number"
-                    value={productForm.coolieRatePerUnit}
-                    onChange={e => setProductForm({ ...productForm, coolieRatePerUnit: Number(e.target.value) })}
-                    className="w-full px-2 py-1 rounded-md border border-slate-300 dark:border-slate-700 font-mono bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-slate-500 font-medium mb-1 text-[10px]">மகிமை Magimai (₹)</label>
-                  <input
-                    type="number"
-                    value={productForm.magimaiRatePerUnit}
-                    onChange={e => setProductForm({ ...productForm, magimaiRatePerUnit: Number(e.target.value) })}
-                    className="w-full px-2 py-1 rounded-md border border-slate-300 dark:border-slate-700 font-mono bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
                   />
                 </div>
               </div>
@@ -1276,7 +1380,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                     <span>Winning Buyer (வியாபாரி)</span>
                   </div>
                   <div className="font-bold text-slate-900 dark:text-white truncate">
-                    {selectedSoldLot.tx ? selectedSoldLot.tx.buyerTradeName : 'Wholesale Buyer'}
+                    {selectedSoldLot.tx ? selectedSoldLot.tx.buyerTradeName : 'Buyer'}
                   </div>
                   <div className="text-slate-500 dark:text-slate-400 text-[11px] font-mono">
                     Paddle: <strong className="text-amber-600 dark:text-amber-400">{selectedSoldLot.tx ? selectedSoldLot.tx.buyerPaddle : 'P-01'}</strong>

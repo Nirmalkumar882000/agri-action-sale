@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { Buyer } from '../types';
+import { TAMIL_NADU_DISTRICTS, DISTRICT_NAMES } from '../utils/tamilNaduData';
 import {
   Building2,
   UserPlus,
@@ -38,6 +39,8 @@ export const BuyersView: React.FC<BuyersViewProps> = ({ onNavigate }) => {
     gstin: '',
     licenseNo: '',
     city: '',
+    district: 'Tirunelveli',
+    taluk: 'Tirunelveli',
     address: '',
     depositAmount: 100000,
     creditLimit: 300000,
@@ -77,6 +80,8 @@ export const BuyersView: React.FC<BuyersViewProps> = ({ onNavigate }) => {
       gstin: '',
       licenseNo: '',
       city: '',
+      district: 'Tirunelveli',
+      taluk: 'Tirunelveli',
       address: '',
       depositAmount: 100000,
       creditLimit: 300000,
@@ -124,7 +129,7 @@ export const BuyersView: React.FC<BuyersViewProps> = ({ onNavigate }) => {
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
           <div className="text-slate-500 text-xs font-bold mb-1">{t('totalTraders')}</div>
           <div className="text-xl font-black text-slate-900 font-mono-numbers">{buyers.length}</div>
-          <div className="text-[11px] text-emerald-700 font-medium mt-1">Licensed Wholesale</div>
+          <div className="text-[11px] text-emerald-700 font-medium mt-1">Licensed Buyers</div>
         </div>
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
           <div className="text-slate-500 text-xs font-bold mb-1">{t('totalSecurityDeposits')}</div>
@@ -162,7 +167,7 @@ export const BuyersView: React.FC<BuyersViewProps> = ({ onNavigate }) => {
                   : 'border-transparent text-slate-500 hover:text-slate-800'
               }`}
             >
-              Traders Directory
+              Buyers Directory
             </button>
             <button
               onClick={() => setActiveTab('credit')}
@@ -210,7 +215,7 @@ export const BuyersView: React.FC<BuyersViewProps> = ({ onNavigate }) => {
                 {filteredBuyers.length === 0 ? (
                   <tr>
                     <td colSpan={8} className="py-8 text-center text-slate-400">
-                      No wholesale buyers found. Click [+ Add Buyer] to register one.
+                      No buyers found. Click [+ Add Buyer] to register one.
                     </td>
                   </tr>
                 ) : (
@@ -435,14 +440,31 @@ export const BuyersView: React.FC<BuyersViewProps> = ({ onNavigate }) => {
                 </div>
                 <div>
                   <label className="block text-slate-600 font-semibold mb-1">Floor Auction Paddle Token #</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. P-25"
-                    value={formData.paddleNumber}
-                    onChange={e => setFormData({ ...formData, paddleNumber: e.target.value })}
-                    className="w-full px-3 py-1.5 rounded-lg border border-slate-300 focus:outline-hidden focus:border-emerald-600 font-mono font-bold"
-                  />
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. P-25"
+                      value={formData.paddleNumber}
+                      onChange={e => setFormData({ ...formData, paddleNumber: e.target.value })}
+                      className="w-full px-3 py-1.5 rounded-lg border border-slate-300 focus:outline-hidden focus:border-emerald-600 font-mono font-bold"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const existing = new Set(buyers.map(b => b.paddleNumber));
+                        let nextNum = Math.floor(10 + Math.random() * 89);
+                        while (existing.has(`P-${nextNum}`)) {
+                          nextNum = Math.floor(10 + Math.random() * 89);
+                        }
+                        setFormData({ ...formData, paddleNumber: `P-${nextNum}` });
+                      }}
+                      title="Auto-generate unique paddle token"
+                      className="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-[11px] whitespace-nowrap cursor-pointer"
+                    >
+                      Auto
+                    </button>
+                  </div>
                 </div>
                 <div>
                   <label className="block text-slate-600 font-semibold mb-1">GSTIN Number</label>
@@ -463,6 +485,52 @@ export const BuyersView: React.FC<BuyersViewProps> = ({ onNavigate }) => {
                     onChange={e => setFormData({ ...formData, licenseNo: e.target.value })}
                     className="w-full px-3 py-1.5 rounded-lg border border-slate-300 focus:outline-hidden focus:border-emerald-600 font-mono"
                   />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-200">
+                <div>
+                  <label className="block text-slate-600 font-semibold mb-1">District (Tamil Nadu)</label>
+                  <select
+                    value={formData.district}
+                    onChange={e => {
+                      const newDistrict = e.target.value;
+                      const taluks = TAMIL_NADU_DISTRICTS[newDistrict] || [];
+                      setFormData({
+                        ...formData,
+                        district: newDistrict,
+                        taluk: taluks[0] || '',
+                        city: `${taluks[0] || ''}, ${newDistrict}`,
+                      });
+                    }}
+                    className="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white focus:outline-hidden focus:border-emerald-600 cursor-pointer"
+                  >
+                    {DISTRICT_NAMES.map(dist => (
+                      <option key={dist} value={dist}>
+                        {dist}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-slate-600 font-semibold mb-1">Taluk</label>
+                  <select
+                    value={formData.taluk}
+                    onChange={e =>
+                      setFormData({
+                        ...formData,
+                        taluk: e.target.value,
+                        city: `${e.target.value}, ${formData.district}`,
+                      })
+                    }
+                    className="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white focus:outline-hidden focus:border-emerald-600 cursor-pointer"
+                  >
+                    {(TAMIL_NADU_DISTRICTS[formData.district] || [formData.taluk]).map(tk => (
+                      <option key={tk} value={tk}>
+                        {tk}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
 
@@ -501,7 +569,7 @@ export const BuyersView: React.FC<BuyersViewProps> = ({ onNavigate }) => {
                   type="submit"
                   className="px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold transition-all shadow-md shadow-emerald-700/20"
                 >
-                  Save Wholesale Buyer
+                  Save Buyer
                 </button>
               </div>
             </form>
