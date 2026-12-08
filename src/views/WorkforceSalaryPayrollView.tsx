@@ -19,6 +19,8 @@ import { SalarySlipReceipt } from '../components/receipts/SalarySlipReceipt';
 export const WorkforceSalaryPayrollView: React.FC = () => {
   const {
     t,
+    tx,
+    pick,
     language,
     profile,
     employees,
@@ -50,6 +52,19 @@ export const WorkforceSalaryPayrollView: React.FC = () => {
     processSalaryPayment(payingRecord.id, paymentAccount);
     setPayingRecord(null);
   };
+
+  const roleLabel = (r: string) =>
+    ({
+      Manager: tx('Manager', 'மேலாளர்'),
+      Supervisor: tx('Supervisor', 'மேற்பார்வையாளர்'),
+      Auctioneer: tx('Auctioneer', 'ஏலதாரர்'),
+      Accountant: tx('Accountant', 'கணக்காளர்'),
+      'Quality Checker': tx('Quality Checker', 'தர ஆய்வாளர்'),
+      Worker: tx('Worker', 'தொழிலாளி'),
+    } as Record<string, string>)[r] ?? r;
+
+  const employeeDisplayName = (employeeId: string, fallback: string) =>
+    pick(fallback, employees.find(e => e.id === employeeId)?.nameTamil);
 
   const changeMonth = (delta: number) => {
     const [y, m] = currentMonth.split('-').map(Number);
@@ -85,7 +100,7 @@ export const WorkforceSalaryPayrollView: React.FC = () => {
             <ChevronLeft className="w-4 h-4" />
           </button>
           <span className="font-mono text-xs font-black text-slate-800 px-2">
-            {new Date(currentMonth + '-01').toLocaleDateString('en-US', {
+            {new Date(currentMonth + '-01').toLocaleDateString(language === 'ta' ? 'ta-IN' : 'en-US', {
               month: 'long',
               year: 'numeric',
             })}
@@ -102,25 +117,25 @@ export const WorkforceSalaryPayrollView: React.FC = () => {
       {/* KPI Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
-          <div className="text-slate-500 text-xs font-bold mb-1">Monthly Gross Wage Bill</div>
+          <div className="text-slate-500 text-xs font-bold mb-1">{tx('Monthly Gross Wage Bill', 'மாத மொத்தச் சம்பளச் செலவு')}</div>
           <div className="text-xl font-black text-slate-900 font-mono-numbers">
             ₹{totalGrossPayroll.toLocaleString('en-IN')}
           </div>
-          <div className="text-[11px] text-slate-500 font-medium mt-1">Base Wages + Overtime Pay</div>
+          <div className="text-[11px] text-slate-500 font-medium mt-1">{tx('Base Wages + Overtime Pay', 'அடிப்படைச் சம்பளம் + கூடுதல் நேர ஊதியம்')}</div>
         </div>
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
-          <div className="text-slate-500 text-xs font-bold mb-1">Advances Auto-Deducted</div>
+          <div className="text-slate-500 text-xs font-bold mb-1">{tx('Advances Auto-Deducted', 'தானாகப் பிடித்தம் செய்த அட்வான்ஸ்')}</div>
           <div className="text-xl font-black text-purple-900 font-mono-numbers">
             ₹{totalAdvancesDeducted.toLocaleString('en-IN')}
           </div>
-          <div className="text-[11px] text-purple-700 font-medium mt-1">Recovered into Mandi Cash</div>
+          <div className="text-[11px] text-purple-700 font-medium mt-1">{tx('Recovered into Mandi Cash', 'மண்டி ரொக்கத்தில் வரவு வைக்கப்பட்டது')}</div>
         </div>
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
-          <div className="text-slate-500 text-xs font-bold mb-1">Net Salary Disbursement</div>
+          <div className="text-slate-500 text-xs font-bold mb-1">{tx('Net Salary Disbursement', 'நிகரச் சம்பளப் பட்டுவாடா')}</div>
           <div className="text-xl font-black text-emerald-800 font-mono-numbers">
             ₹{totalNetDisbursement.toLocaleString('en-IN')}
           </div>
-          <div className="text-[11px] text-emerald-700 font-medium mt-1">Approved for Payout</div>
+          <div className="text-[11px] text-emerald-700 font-medium mt-1">{tx('Approved for Payout', 'பட்டுவாடாவுக்கு அனுமதிக்கப்பட்டது')}</div>
         </div>
       </div>
 
@@ -128,10 +143,10 @@ export const WorkforceSalaryPayrollView: React.FC = () => {
       <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
         <div className="p-4 border-b border-slate-200 flex items-center justify-between bg-slate-50/50">
           <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
-            Monthly Automated Wage Roll ({monthRecords.length} Staff Members)
+            {tx('Monthly Automated Wage Roll', 'மாதச் சம்பளப் பட்டியல்')} ({monthRecords.length} {tx('Staff Members', 'பணியாளர்கள்')})
           </span>
           <span className="text-xs text-slate-500 font-medium">
-            Based on 26 mandi working days & live shift attendance
+            {tx('Based on 26 mandi working days & live shift attendance', '26 மண்டி வேலை நாட்கள் & தினசரி வருகையின் அடிப்படையில்')}
           </span>
         </div>
 
@@ -139,23 +154,26 @@ export const WorkforceSalaryPayrollView: React.FC = () => {
           <table className="w-full text-xs text-left">
             <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold">
               <tr>
-                <th className="py-3 px-4">Code</th>
-                <th className="py-3 px-4">Staff Name</th>
-                <th className="py-3 px-4">Role</th>
-                <th className="py-3 px-4 text-center">Days Worked</th>
-                <th className="py-3 px-4 text-center">OT Pay</th>
-                <th className="py-3 px-4 text-right">Gross Salary</th>
-                <th className="py-3 px-4 text-right">Advance Recovery</th>
-                <th className="py-3 px-4 text-right">Net Payable</th>
-                <th className="py-3 px-4 text-center">Payment Status</th>
-                <th className="py-3 px-4 text-center">Actions</th>
+                <th className="py-3 px-4">{tx('Code', 'குறியீடு')}</th>
+                <th className="py-3 px-4">{tx('Staff Name', 'பணியாளர் பெயர்')}</th>
+                <th className="py-3 px-4">{tx('Role', 'பொறுப்பு')}</th>
+                <th className="py-3 px-4 text-center">{tx('Days Worked', 'வேலை நாட்கள்')}</th>
+                <th className="py-3 px-4 text-center">{tx('OT Pay', 'கூடுதல் நேர ஊதியம்')}</th>
+                <th className="py-3 px-4 text-right">{tx('Gross Salary', 'மொத்தச் சம்பளம்')}</th>
+                <th className="py-3 px-4 text-right">{tx('Advance Recovery', 'அட்வான்ஸ் பிடித்தம்')}</th>
+                <th className="py-3 px-4 text-right">{tx('Net Payable', 'நிகரச் சம்பளம்')}</th>
+                <th className="py-3 px-4 text-center">{tx('Payment Status', 'பட்டுவாடா நிலை')}</th>
+                <th className="py-3 px-4 text-center">{t('actions')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {monthRecords.length === 0 ? (
                 <tr>
                   <td colSpan={10} className="py-8 text-center text-slate-400">
-                    No payroll records for this month. Add staff members in Workforce Employees first or click "Demo Data".
+                    {tx(
+                      'No payroll records for this month. Add staff members in Workforce Employees first or click "Demo Data".',
+                      'இந்த மாதத்துக்குச் சம்பளப் பதிவுகள் இல்லை. முதலில் பணியாளர்கள் பகுதியில் சேர்க்கவும் அல்லது "மாதிரி தரவு" அழுத்தவும்.'
+                    )}
                   </td>
                 </tr>
               ) : (
@@ -165,20 +183,20 @@ export const WorkforceSalaryPayrollView: React.FC = () => {
                   return (
                     <tr key={rec.id} className="hover:bg-slate-50/80 transition-colors">
                       <td className="py-3 px-4 font-mono font-bold text-slate-700">{rec.employeeCode}</td>
-                      <td className="py-3 px-4 font-bold text-slate-900">{rec.employeeName}</td>
+                      <td className="py-3 px-4 font-bold text-slate-900">{employeeDisplayName(rec.employeeId, rec.employeeName)}</td>
                       <td className="py-3 px-4">
                         <span className="px-2 py-0.5 rounded-sm text-[10px] font-bold bg-slate-100 text-slate-700">
-                          {rec.role}
+                          {roleLabel(rec.role)}
                         </span>
                       </td>
                       <td className="py-3 px-4 text-center font-mono">
                         <span className="font-bold text-slate-800">{rec.daysPresent + rec.daysHalf * 0.5}</span>
                         <span className="text-[10px] text-slate-400 block">
-                          (P: {rec.daysPresent}, HD: {rec.daysHalf}, A: {rec.daysAbsent})
+                          ({tx('Present', 'வருகை')}: {rec.daysPresent}, {tx('Half Day', 'அரை நாள்')}: {rec.daysHalf}, {tx('Absent', 'விடுப்பு')}: {rec.daysAbsent})
                         </span>
                       </td>
                       <td className="py-3 px-4 text-center font-mono text-emerald-800">
-                        ₹{rec.overtimePay.toLocaleString()} ({rec.overtimeHours}h)
+                        ₹{rec.overtimePay.toLocaleString()} ({rec.overtimeHours} {tx('h', 'மணி')})
                       </td>
                       <td className="py-3 px-4 text-right font-mono font-bold text-slate-900">
                         ₹{rec.grossSalary.toLocaleString('en-IN')}
@@ -196,7 +214,7 @@ export const WorkforceSalaryPayrollView: React.FC = () => {
                             : 'bg-amber-100 text-amber-800 border border-amber-200'
                             }`}
                         >
-                          {isPaid ? 'Processed' : 'Pending'}
+                          {isPaid ? tx('Processed', 'வழங்கப்பட்டது') : tx('Pending', 'நிலுவையில்')}
                         </span>
                       </td>
                       <td className="py-3 px-4 text-center">
@@ -206,15 +224,15 @@ export const WorkforceSalaryPayrollView: React.FC = () => {
                               onClick={() => setPayingRecord(rec)}
                               className="px-2.5 py-1 rounded-md bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-[11px] shadow-xs"
                             >
-                              Pay
+                              {tx('Pay', 'வழங்கு')}
                             </button>
                           ) : (
-                            <span className="text-[10px] font-mono text-slate-400">Paid</span>
+                            <span className="text-[10px] font-mono text-slate-400">{tx('Paid', 'வழங்கப்பட்டது')}</span>
                           )}
                           <button
                             onClick={() => setSelectedSlip(rec)}
                             className="p-1 rounded-md text-slate-600 hover:text-emerald-700 hover:bg-emerald-50"
-                            title="Print Official Salary Slip"
+                            title={tx('Print Official Salary Slip', 'சம்பளச் சீட்டை அச்சிடு')}
                           >
                             <Printer className="w-4 h-4" />
                           </button>
@@ -248,37 +266,37 @@ export const WorkforceSalaryPayrollView: React.FC = () => {
             <div className="p-5 space-y-4 text-xs">
               <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-1.5">
                 <div className="flex justify-between">
-                  <span className="text-slate-500">Employee:</span>
-                  <strong className="text-slate-800">{payingRecord.employeeName}</strong>
+                  <span className="text-slate-500">{tx('Employee:', 'பணியாளர்:')}</span>
+                  <strong className="text-slate-800">{employeeDisplayName(payingRecord.employeeId, payingRecord.employeeName)}</strong>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-500">Gross Wage:</span>
+                  <span className="text-slate-500">{tx('Gross Wage:', 'மொத்தச் சம்பளம்:')}</span>
                   <span className="font-mono">₹{payingRecord.grossSalary.toLocaleString()}</span>
                 </div>
                 {payingRecord.advanceDeduction > 0 && (
                   <div className="flex justify-between text-purple-900 font-bold">
-                    <span>Advance Recovery Deducted:</span>
+                    <span>{tx('Advance Recovery Deducted:', 'அட்வான்ஸ் பிடித்தம்:')}</span>
                     <span className="font-mono">(-) ₹{payingRecord.advanceDeduction.toLocaleString()}</span>
                   </div>
                 )}
                 <div className="flex justify-between pt-1 border-t border-slate-200 text-sm font-black text-emerald-800">
-                  <span>Net Payout Amount:</span>
+                  <span>{tx('Net Payout Amount:', 'நிகரப் பட்டுவாடா தொகை:')}</span>
                   <span className="font-mono">₹{payingRecord.netSalary.toLocaleString('en-IN')}</span>
                 </div>
               </div>
 
               <div>
                 <label className="block text-slate-600 font-semibold mb-1">
-                  Disburse From Mandi Account:
+                  {tx('Disburse From Mandi Account:', 'வழங்கும் மண்டி கணக்கு:')}
                 </label>
                 <select
                   value={paymentAccount}
                   onChange={e => setPaymentAccount(e.target.value as any)}
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 font-bold text-slate-900 bg-white"
                 >
-                  <option value="Cash Drawer">Mandi Yard Cash Drawer</option>
-                  <option value="HDFC Current">HDFC Mandi Current Account</option>
-                  <option value="Axis Bank">Axis Agricultural Payout Account</option>
+                  <option value="Cash Drawer">{tx('Mandi Yard Cash Drawer', 'மண்டி ரொக்கப் பெட்டி')}</option>
+                  <option value="HDFC Current">{tx('HDFC Mandi Current Account', 'HDFC மண்டி நடப்புக் கணக்கு')}</option>
+                  <option value="Axis Bank">{tx('Axis Agricultural Payout Account', 'Axis விவசாயப் பட்டுவாடா கணக்கு')}</option>
                 </select>
               </div>
 
@@ -287,13 +305,13 @@ export const WorkforceSalaryPayrollView: React.FC = () => {
                   onClick={() => setPayingRecord(null)}
                   className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold"
                 >
-                  Cancel
+                  {t('cancel')}
                 </button>
                 <button
                   onClick={handleConfirmPayment}
                   className="px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold shadow-md shadow-emerald-700/20"
                 >
-                  Confirm Payout
+                  {tx('Confirm Payout', 'பட்டுவாடாவை உறுதிசெய்')}
                 </button>
               </div>
             </div>

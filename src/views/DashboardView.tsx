@@ -1,19 +1,20 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import {
   TrendingUp,
   Package,
-  Gavel,
   Coins,
   Users,
-  Radio,
-  Printer,
   ChevronRight,
-  ArrowUpRight,
-  CalendarCheck,
   WalletCards,
   Receipt,
   BookOpen,
+  MapPin,
+  Store,
+  Sprout,
+  CalendarDays,
+  Clock,
+  Printer,
 } from 'lucide-react';
 import { KvsA5Receipt } from '../components/receipts/KvsA5Receipt';
 import { PosThermalReceipt } from '../components/receipts/PosThermalReceipt';
@@ -23,9 +24,69 @@ interface DashboardViewProps {
   onNavigate: (path: string) => void;
 }
 
+/** Ticking clock in its own component so only this pill re-renders every second. */
+const LiveDateTime: React.FC<{ locale: string }> = ({ locale }) => {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  return (
+    <div className="flex items-center gap-3 rounded-2xl bg-white/10 px-4 py-2.5 ring-1 ring-white/15">
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#F59E0B] text-slate-950">
+        <Clock className="size-5" />
+      </span>
+      <div className="leading-tight">
+        <div className="font-mono text-2xl font-black tabular-nums tracking-tight text-white">
+          {now.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true })}
+        </div>
+        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-teal-200">
+          <CalendarDays className="size-3.5" />
+          {now.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/**
+ * Greeting by time of day, re-checked every minute so it changes while the page stays open.
+ *  05:00–11:59 morning · 12:00–15:59 afternoon · 16:00–20:59 evening · 21:00–04:59 night
+ */
+const LiveGreeting: React.FC<{ tx: (en: string, ta: string) => string }> = ({ tx }) => {
+  const [hour, setHour] = useState(() => new Date().getHours());
+  useEffect(() => {
+    const id = setInterval(() => setHour(new Date().getHours()), 60000);
+    return () => clearInterval(id);
+  }, []);
+  const text =
+    hour >= 5 && hour < 12
+      ? tx('Good morning', 'காலை வணக்கம்')
+      : hour >= 12 && hour < 16
+      ? tx('Good afternoon', 'மதிய வணக்கம்')
+      : hour >= 16 && hour < 21
+      ? tx('Good evening', 'மாலை வணக்கம்')
+      : tx('Good night', 'இனிய இரவு வணக்கம்');
+  return <p className="text-sm text-[#F59E0B] font-bold">{text}</p>;
+};
+
+type PeriodKey = 'all' | 'today' | 'week' | 'month' | 'year' | 'custom';
+
+const CHART_COLORS = ['#0B7A72', '#F59E0B', '#2A6BB5', '#24894A', '#D9573B', '#8B5CF6'];
+
+const formatCompactINR = (value: number) => {
+  if (value >= 10000000) return `₹${(value / 10000000).toFixed(1)}Cr`;
+  if (value >= 100000) return `₹${(value / 100000).toFixed(1)}L`;
+  if (value >= 1000) return `₹${(value / 1000).toFixed(1)}k`;
+  return `₹${Math.round(value)}`;
+};
+
 export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
   const {
     t,
+    tx,
+    pick,
+    lu,
     language,
     profile,
     sellers,
@@ -33,12 +94,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
     products,
     lots,
     transactions,
-    onlineAuctions,
+    employees,
+    hasPermission,
   } = useApp();
+
+  // Only show data from modules the user can actually see in the sidebar.
+  // Online auction is not in the sidebar, so its bills are left out of the dashboard.
+  const canSee = (path: string) => hasPermission(path);
+  const visibleTransactions = useMemo(() => transactions.filter(txn => txn.type !== 'DigitalOnline'), [transactions]);
 
   const [selectedA5Receipt, setSelectedA5Receipt] = useState<AuctionTransaction | null>(null);
   const [selectedPosReceipt, setSelectedPosReceipt] = useState<AuctionTransaction | null>(null);
-  const [dateFilter, setDateFilter] = useState<'all' | 'today' | 'week' | 'month' | 'year' | 'custom'>('all');
+  const [dateFilter, setDateFilter] = useState<PeriodKey>('all');
   const [customFrom, setCustomFrom] = useState('');
   const [customTo, setCustomTo] = useState('');
 
@@ -52,13 +119,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
   };
 
   const filteredTransactions = useMemo(() => {
-    if (dateFilter === 'all') return transactions;
+    if (dateFilter === 'all') return visibleTransactions;
     const now = new Date();
     const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
     const endOfToday = startOfToday + 86400000 - 1;
 
-    return transactions.filter(tx => {
-      const txTime = parseTxDate(tx.date);
+    return visibleTransactions.filter(txn => {
+      const txTime = parseTxDate(txn.date);
       if (!txTime) return true;
       if (dateFilter === 'today') return txTime >= startOfToday && txTime <= endOfToday;
       if (dateFilter === 'week') return txTime >= startOfToday - 7 * 86400000 && txTime <= endOfToday;
@@ -77,469 +144,559 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
       }
       return true;
     });
-  }, [transactions, dateFilter, customFrom, customTo]);
+  }, [visibleTransactions, dateFilter, customFrom, customTo]);
 
   // Computed metrics
-  const totalInwardUnits = lots.reduce((sum, l) => sum + l.availableQuantity, 0);
-  const totalFloorTurnover = filteredTransactions.reduce((sum, tx) => sum + tx.grossAmount, 0);
-  const totalCommission = filteredTransactions.reduce((sum, tx) => sum + tx.commissionAmount, 0);
+  const totalFloorTurnover = filteredTransactions.reduce((sum, txn) => sum + txn.grossAmount, 0);
+  const totalCommission = filteredTransactions.reduce((sum, txn) => sum + txn.commissionAmount, 0);
   const pendingFarmerPayouts = sellers.reduce((sum, s) => sum + s.payoutBalance, 0);
-  const liveOnlineAuctionsCount = onlineAuctions.filter(a => a.status === 'Live').length;
+  const farmersWithDues = sellers.filter(s => s.payoutBalance > 0).length;
+  const buyerOutstanding = buyers.reduce((sum, b) => sum + b.outstandingDues, 0);
+  const buyersWithDues = buyers.filter(b => b.outstandingDues > 0).length;
+  const buyersBlocked = buyers.filter(b => b.status === 'Blocked').length;
+  const effectiveCommissionPct = totalFloorTurnover > 0 ? (totalCommission / totalFloorTurnover) * 100 : 0;
+
+  // Turnover grouped by weekday (Mon..Sun) for the selected period
+  const weekdayTurnover = useMemo(() => {
+    const totals = [0, 0, 0, 0, 0, 0, 0];
+    filteredTransactions.forEach(txn => {
+      const time = parseTxDate(txn.date);
+      if (!time) return;
+      const jsDay = new Date(time).getDay(); // 0 = Sun
+      totals[(jsDay + 6) % 7] += txn.grossAmount;
+    });
+    return totals;
+  }, [filteredTransactions]);
+  const maxWeekday = Math.max(...weekdayTurnover);
+  const peakIndex = maxWeekday > 0 ? weekdayTurnover.indexOf(maxWeekday) : -1;
+  const weekdayLabels = [
+    tx('Mon', 'திங்'),
+    tx('Tue', 'செவ்'),
+    tx('Wed', 'புத'),
+    tx('Thu', 'வியா'),
+    tx('Fri', 'வெள்'),
+    tx('Sat', 'சனி'),
+    tx('Sun', 'ஞாயி'),
+  ];
+
+  // Commodity mix by quantity sold
+  const commodityMix = useMemo(() => {
+    const map = new Map<string, { label: string; qty: number }>();
+    filteredTransactions.forEach(txn => {
+      const key = txn.productName || '—';
+      const entry = map.get(key) ?? { label: pick(txn.productName, txn.productNameTamil), qty: 0 };
+      entry.qty += txn.quantity;
+      map.set(key, entry);
+    });
+    const sorted = [...map.values()].sort((a, b) => b.qty - a.qty);
+    const top = sorted.slice(0, 4);
+    const rest = sorted.slice(4).reduce((s, e) => s + e.qty, 0);
+    if (rest > 0) top.push({ label: tx('Others', 'மற்றவை'), qty: rest });
+    const total = top.reduce((s, e) => s + e.qty, 0);
+    let offset = 0;
+    return {
+      total,
+      slices: top.map((e, i) => {
+        const pct = total ? (e.qty / total) * 100 : 0;
+        const slice = { ...e, pct, color: CHART_COLORS[i % CHART_COLORS.length], offset };
+        offset += pct;
+        return slice;
+      }),
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filteredTransactions, language]);
+
+
+  const periods: { key: PeriodKey; label: string }[] = [
+    { key: 'all', label: tx('All', 'அனைத்தும்') },
+    { key: 'today', label: tx('Today', 'இன்று') },
+    { key: 'week', label: tx('Week', 'வாரம்') },
+    { key: 'month', label: tx('Month', 'மாதம்') },
+    { key: 'year', label: tx('Year', 'வருடம்') },
+    { key: 'custom', label: tx('Custom', 'தனிப்பயன்') },
+  ];
+
+  const sellerName = (bill: AuctionTransaction) => {
+    const s = sellers.find(x => x.id === bill.sellerId);
+    return pick(bill.sellerName, s?.nameTamil);
+  };
+  const buyerName = (bill: AuctionTransaction) => {
+    const b = buyers.find(x => x.id === bill.buyerId);
+    return pick(bill.buyerTradeName, b?.tradeNameTamil);
+  };
+
+  // Name of the selected period, used in card titles so they match the filter.
+  const periodName: Record<PeriodKey, string> = {
+    all: tx('All time', 'மொத்தம்'),
+    today: tx('Today', 'இன்று'),
+    week: tx('This week', 'இந்த வாரம்'),
+    month: tx('This month', 'இந்த மாதம்'),
+    year: tx('This year', 'இந்த ஆண்டு'),
+    custom: tx('Selected dates', 'தேர்ந்த தேதிகள்'),
+  };
+  const billCount = filteredTransactions.length;
+
+  const kpis = [
+    {
+      label: tx(`Auction Sales · ${periodName[dateFilter]}`, `ஏல விற்பனை · ${periodName[dateFilter]}`),
+      value: `₹${totalFloorTurnover.toLocaleString('en-IN')}`,
+      foot: billCount
+        ? tx(`${billCount} bills • avg ₹${Math.round(totalFloorTurnover / billCount).toLocaleString('en-IN')}`, `${billCount} பில்கள் • சராசரி ₹${Math.round(totalFloorTurnover / billCount).toLocaleString('en-IN')}`)
+        : tx('No bills in this period', 'இக்காலத்தில் பில்கள் இல்லை'),
+      icon: TrendingUp,
+      accent: 'from-amber-400 to-orange-500',
+      tile: 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300',
+      path: '/reports',
+    },
+    {
+      label: tx(`Mandi Commission · ${periodName[dateFilter]}`, `மண்டி கமிஷன் · ${periodName[dateFilter]}`),
+      value: `₹${totalCommission.toLocaleString('en-IN')}`,
+      foot: totalFloorTurnover > 0
+        ? tx(`${effectiveCommissionPct.toFixed(1)}% of sales earned`, `விற்பனையில் ${effectiveCommissionPct.toFixed(1)}% கமிஷன்`)
+        : tx('No sales in this period', 'இக்காலத்தில் விற்பனை இல்லை'),
+      icon: Coins,
+      accent: 'from-emerald-500 to-green-600',
+      tile: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300',
+      path: '/ledger',
+    },
+    {
+      label: tx('To Pay Farmers', 'விவசாயிகளுக்கு செலுத்த வேண்டியது'),
+      value: `₹${pendingFarmerPayouts.toLocaleString('en-IN')}`,
+      foot:
+        farmersWithDues > 0
+          ? tx(`${farmersWithDues} farmers awaiting payment`, `${farmersWithDues} விவசாயிகளுக்கு நிலுவை`)
+          : tx('All farmers settled', 'அனைத்து விவசாயிகளுக்கும் தீர்வு முடிந்தது'),
+      icon: Users,
+      accent: 'from-violet-500 to-fuchsia-500',
+      tile: 'bg-violet-50 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300',
+      path: '/sellers',
+    },
+    {
+      label: tx('To Collect from Buyers', 'வியாபாரிகளிடம் வர வேண்டியது'),
+      value: `₹${buyerOutstanding.toLocaleString('en-IN')}`,
+      foot:
+        buyersWithDues > 0
+          ? buyersBlocked > 0
+            ? tx(`${buyersWithDues} buyers owe • ${buyersBlocked} credit blocked`, `${buyersWithDues} வியாபாரிகள் பாக்கி • ${buyersBlocked} கடன் முடக்கம்`)
+            : tx(`${buyersWithDues} buyers with dues`, `${buyersWithDues} வியாபாரிகளிடம் பாக்கி`)
+          : tx('No buyer dues', 'வியாபாரி பாக்கி இல்லை'),
+      icon: WalletCards,
+      accent: 'from-sky-500 to-blue-600',
+      tile: 'bg-sky-50 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300',
+      path: '/buyers',
+    },
+  ].filter(k => canSee(k.path));
+
+  const card = 'bg-card rounded-2xl border border-border shadow-xs';
 
   return (
-    <div className="space-y-6">
-      {/* Top Hero Banner */}
-      <div className="relative overflow-hidden bg-gradient-to-r from-emerald-900 via-emerald-800 to-green-800 rounded-2xl p-6 text-white shadow-xl shadow-emerald-950/20">
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <span className="px-2 py-0.5 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-white/20 text-white">
-                Mandi Operational Deck
-              </span>
-              <span className="text-xs text-emerald-200">
-                {profile.marketLocationTamil}
-              </span>
-            </div>
-            <h2 className="text-xl md:text-3xl font-black tracking-tight text-white flex items-center gap-2">
-              <span>{profile.shopName}</span>
-              <span className="text-sm font-normal text-emerald-200 font-tamil">
-                ({profile.shopNameTamil})
-              </span>
-            </h2>
-            <p className="text-xs text-emerald-100 max-w-xl font-medium font-tamil">
-              {profile.taglineTamil} • {profile.addressTamil} • தொலைபேசி: {profile.phone}
-            </p>
-          </div>
+    <div className="space-y-5">
+      {/* ───────── Hero ───────── */}
+      <section className="relative overflow-hidden rounded-3xl bg-[#042024] text-white shadow-xl shadow-emerald-950/20">
+        {/* leaf-stripe pattern + glow */}
+        <div
+          className="pointer-events-none absolute inset-0 opacity-[0.07]"
+          style={{
+            backgroundImage:
+              'repeating-linear-gradient(135deg, #5EEAD4 0 2px, transparent 2px 22px)',
+          }}
+        />
+        <div className="pointer-events-none absolute -top-24 -right-16 size-80 rounded-full bg-[#F59E0B]/25 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-28 left-1/3 size-72 rounded-full bg-teal-400/20 blur-3xl" />
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              onClick={() => onNavigate('/offline/live')}
-              className="flex items-center gap-2 px-5 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black transition-all shadow-lg shadow-amber-500/30 hover:scale-105 active:scale-95 cursor-pointer"
-            >
-              <Gavel className="w-4 h-4 fill-slate-950" />
-              <span>{t('startLiveAuction')}</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Subtle background decoration */}
-        <div className="absolute -right-6 -bottom-8 opacity-10 pointer-events-none select-none text-9xl">
-          🍌
-        </div>
-      </div>
-
-      {/* Date Filter Bar */}
-      <div className="bg-card rounded-2xl border p-3 shadow-xs flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-bold text-muted-foreground">
-            {language === 'ta' ? 'தேதி வடிகட்டி:' : 'Period:'}
-          </span>
-          <select
-            value={dateFilter}
-            onChange={e => setDateFilter(e.target.value as any)}
-            className="px-3 py-1.5 rounded-lg border border-input bg-background text-foreground text-xs font-bold focus:outline-hidden focus:border-primary cursor-pointer"
-          >
-            <option value="all">All</option>
-            <option value="today">Today</option>
-            <option value="week">Week</option>
-            <option value="month">Monthly</option>
-            <option value="year">Yearly</option>
-            <option value="custom">Custom</option>
-          </select>
-        </div>
-
-        {dateFilter === 'custom' && (
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <input
-              type="date"
-              value={customFrom}
-              onChange={e => setCustomFrom(e.target.value)}
-              className="px-2.5 py-1.5 rounded-lg border border-input bg-background text-foreground font-medium"
-            />
-            <span className="text-muted-foreground font-bold">to</span>
-            <input
-              type="date"
-              value={customTo}
-              onChange={e => setCustomTo(e.target.value)}
-              className="px-2.5 py-1.5 rounded-lg border border-input bg-background text-foreground font-medium"
-            />
-          </div>
-        )}
-      </div>
-
-      {/* KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        {/* Card 1: Today Arrivals */}
-        <div className="bg-white dark:bg-slate-900 rounded-xl p-4 border border-slate-200 dark:border-slate-800 shadow-xs hover:border-emerald-300 dark:hover:border-emerald-700 transition-colors">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-2">
-            <span className="text-xs font-bold text-slate-600 dark:text-slate-300">{t('todaysArrivals')}</span>
-            <div className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-400">
-              <Package className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="text-xl font-black text-slate-900 dark:text-white font-mono">
-            {totalInwardUnits.toLocaleString()}{' '}
-            <span className="text-xs font-normal text-slate-500 dark:text-slate-400">
-              {language === 'ta' ? 'அலகுகள்' : 'Units'}
-            </span>
-          </div>
-          <div className="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium mt-1 flex items-center gap-1">
-            <ArrowUpRight className="w-3 h-3" />
-            <span>{lots.length} active lots</span>
-          </div>
-        </div>
-
-        {/* Card 2: Floor Auction Turnover */}
-        <div className="bg-white dark:bg-slate-900 rounded-xl p-4 border border-slate-200 dark:border-slate-800 shadow-xs hover:border-emerald-300 dark:hover:border-emerald-700 transition-colors">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-2">
-            <span className="text-xs font-bold text-slate-600 dark:text-slate-300">{t('todaysFloorTurnover')}</span>
-            <div className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-400">
-              <TrendingUp className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="text-xl font-black text-slate-900 dark:text-white font-mono">
-            ₹{totalFloorTurnover.toLocaleString('en-IN')}
-          </div>
-          <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-1">
-            {transactions.length} Mandi Bills Created
-          </div>
-        </div>
-
-        {/* Card 4: Mandi Commission */}
-        <div className="bg-white dark:bg-slate-900 rounded-xl p-4 border border-slate-200 dark:border-slate-800 shadow-xs hover:border-emerald-300 dark:hover:border-emerald-700 transition-colors">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-2">
-            <span className="text-xs font-bold text-slate-600 dark:text-slate-300">{t('commissionEarned')}</span>
-            <div className="p-1.5 rounded-lg bg-green-50 dark:bg-green-950 text-green-700 dark:text-green-400">
-              <Coins className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="text-xl font-black text-green-800 dark:text-green-400 font-mono">
-            ₹{totalCommission.toLocaleString('en-IN')}
-          </div>
-          <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-1">
-            At {profile.defaultCommissionPercent}% agent fee
-          </div>
-        </div>
-
-        {/* Card 5: Pending Farmer Settlements */}
-        <div className="bg-white dark:bg-slate-900 rounded-xl p-4 border border-slate-200 dark:border-slate-800 shadow-xs hover:border-emerald-300 dark:hover:border-emerald-700 transition-colors col-span-2 lg:col-span-1">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-2">
-            <span className="text-xs font-bold text-slate-600 dark:text-slate-300">{t('farmerPayoutsPending')}</span>
-            <div className="p-1.5 rounded-lg bg-purple-50 dark:bg-purple-950 text-purple-700 dark:text-purple-400">
-              <Users className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="text-xl font-black text-purple-900 dark:text-purple-300 font-mono">
-            ₹{pendingFarmerPayouts.toLocaleString('en-IN')}
-          </div>
-          <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-1">
-            Across {sellers.length} farmers
-          </div>
-        </div>
-      </div>
-
-      {/* Quick Mandi Actions */}
-      <div className="bg-white dark:bg-slate-900 rounded-xl p-4 border border-slate-200 dark:border-slate-800">
-        <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-3">
-          {t('quickActions')}
-        </h3>
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-          <button
-            onClick={() => onNavigate('/offline/live')}
-            className="flex items-center gap-2 p-3 rounded-lg bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/40 text-amber-950 dark:text-amber-200 border border-amber-200 dark:border-amber-800 text-xs font-bold transition-all text-left cursor-pointer"
-          >
-            <Gavel className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-            <span>{t('actionStartFloor')}</span>
-          </button>
-          <button
-            onClick={() => onNavigate('/products')}
-            className="flex items-center gap-2 p-3 rounded-lg bg-slate-50 dark:bg-slate-800/60 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-bold transition-all text-left cursor-pointer"
-          >
-            <Package className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-            <span>{language === 'ta' ? 'விளைபொருட்கள்' : 'Commodities & Products'}</span>
-          </button>
-          <button
-            onClick={() => onNavigate('/ledger')}
-            className="flex items-center gap-2 p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 text-emerald-950 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800 text-xs font-bold transition-all text-left cursor-pointer"
-          >
-            <BookOpen className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-            <span>{language === 'ta' ? 'நிதி லெட்ஜர் (Ledger)' : 'Financial Ledger'}</span>
-          </button>
-          <button
-            onClick={() => onNavigate('/reports')}
-            className="flex items-center gap-2 p-3 rounded-lg bg-slate-50 dark:bg-slate-800/60 hover:bg-purple-50 dark:hover:bg-purple-950/40 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-bold transition-all text-left cursor-pointer"
-          >
-            <Receipt className="w-4 h-4 text-purple-600 dark:text-purple-400 shrink-0" />
-            <span>{language === 'ta' ? '3-அறிக்கைகள் (Reports)' : '3-Tier Reports'}</span>
-          </button>
-          <button
-            onClick={() => onNavigate('/workforce/advances')}
-            className="flex items-center gap-2 p-3 rounded-lg bg-slate-50 dark:bg-slate-800/60 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-bold transition-all text-left cursor-pointer"
-          >
-            <WalletCards className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
-            <span>{t('actionRecordAdvance')}</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Analytics & Charts Row (Dark Teal + Amber Palette) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left 7 Cols: Weekly Auction Turnover Bar Chart */}
-        <div className="lg:col-span-7 bg-card rounded-2xl border p-5 shadow-card">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
-            <div>
-              <h3 className="text-sm font-bold text-foreground">
-                {language === 'ta' ? 'வாராந்திர ஏல விற்பனை & அளவு' : 'Weekly Auction Turnover & Volume'}
-              </h3>
-              <p className="text-xs text-muted-foreground">
-                Daily gross sales (₹) across Main Shed 1 & South Shed 2
+        <div className="relative z-10 p-5 md:p-7">
+          <div className="flex flex-col xl:flex-row xl:items-start justify-between gap-5">
+            <div className="space-y-2 min-w-0">
+              <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-teal-200 ring-1 ring-white/10">
+                  <MapPin className="size-3.5" />
+                  {pick(profile.marketLocation, profile.marketLocationTamil)}
+                </span>
+              </div>
+              <LiveGreeting tx={tx} />
+              <h1 className="text-2xl md:text-4xl font-black tracking-tight leading-tight truncate">
+                {pick(profile.shopName, profile.shopNameTamil)}
+              </h1>
+              <p className="text-xs md:text-[13px] text-teal-100/80 max-w-2xl leading-relaxed">
+                {pick(profile.tagline, profile.taglineTamil)}
               </p>
             </div>
-            <div className="flex items-center gap-3 text-[11px] font-semibold">
-              <span className="flex items-center gap-1.5 text-foreground">
-                <span className="size-2.5 rounded-full bg-[#0B7A72]" />
-                Turnover (₹)
-              </span>
-              <span className="flex items-center gap-1.5 text-foreground">
-                <span className="size-2.5 rounded-full bg-[#EFAE2E]" />
-                Peak Day
-              </span>
+
+            <div className="flex flex-col items-start xl:items-end gap-3 shrink-0">
+              <LiveDateTime locale={language === 'ta' ? 'ta-IN' : 'en-IN'} />
+
+              {/* Period segmented control */}
+              <div className="flex flex-wrap items-center gap-2">
+                <div
+                  role="tablist"
+                  aria-label={tx('Period', 'காலம்')}
+                  className="inline-flex flex-wrap rounded-xl bg-white/10 p-1 ring-1 ring-white/10"
+                >
+                  {periods.map(p => {
+                    const active = dateFilter === p.key;
+                    return (
+                      <button
+                        key={p.key}
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setDateFilter(p.key)}
+                        className={`rounded-lg px-3 py-1.5 text-[11px] font-bold transition-all cursor-pointer ${
+                          active ? 'bg-white text-[#042024] shadow-sm' : 'text-teal-100 hover:bg-white/10'
+                        }`}
+                      >
+                        {p.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              {dateFilter === 'custom' && (
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <input
+                    type="date"
+                    value={customFrom}
+                    onChange={e => setCustomFrom(e.target.value)}
+                    className="rounded-lg border border-white/20 bg-white/10 px-2.5 py-1.5 font-medium text-white [color-scheme:dark]"
+                  />
+                  <span className="font-bold text-teal-200">{tx('to', 'வரை')}</span>
+                  <input
+                    type="date"
+                    value={customTo}
+                    onChange={e => setCustomTo(e.target.value)}
+                    className="rounded-lg border border-white/20 bg-white/10 px-2.5 py-1.5 font-medium text-white [color-scheme:dark]"
+                  />
+                </div>
+              )}
             </div>
           </div>
 
-          <div className="flex items-end justify-between gap-3 h-44 pt-4 px-1 border-b border-border/60">
+          {/* Mini live strip */}
+          <div className="mt-6 grid grid-cols-2 md:grid-cols-4 gap-2.5">
             {[
-              { day: 'Mon', amount: '₹42.5k', h: '52%', color: '#0B7A72' },
-              { day: 'Tue', amount: '₹58.2k', h: '70%', color: '#0B7A72' },
-              { day: 'Wed', amount: '₹39.8k', h: '48%', color: '#0B7A72' },
-              { day: 'Thu', amount: '₹69.4k', h: '84%', color: '#0B7A72' },
-              { day: 'Fri', amount: '₹51.2k', h: '64%', color: '#0B7A72' },
-              { day: 'Sat', amount: '₹78.9k', h: '95%', color: '#EFAE2E' },
-              { day: 'Sun', amount: '₹34.1k', h: '42%', color: '#0B7A72' },
-            ].map(bar => (
-              <div key={bar.day} className="group flex flex-1 flex-col items-center gap-1.5 h-full justify-end">
-                <span className="text-[10px] font-mono font-bold text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity">
-                  {bar.amount}
+              { icon: Sprout, label: tx('Registered farmers', 'பதிவு விவசாயிகள்'), value: sellers.length, path: '/sellers', tone: 'bg-emerald-50 text-emerald-700' },
+              { icon: Store, label: tx('Registered buyers', 'பதிவு வியாபாரிகள்'), value: buyers.length, path: '/buyers', tone: 'bg-sky-50 text-sky-700' },
+              { icon: Package, label: tx('Commodities', 'விளைபொருட்கள்'), value: products.length, path: '/products', tone: 'bg-amber-50 text-amber-700' },
+              { icon: Users, label: tx('Staff on roll', 'பணியாளர்கள்'), value: employees.length, path: '/workforce/employee-details', tone: 'bg-violet-50 text-violet-700' },
+            ]
+              .filter(s => canSee(s.path))
+              .map(s => (
+              <button
+                key={s.label}
+                type="button"
+                onClick={() => onNavigate(s.path)}
+                className="flex items-center gap-3 rounded-2xl bg-white px-3.5 py-3 text-left shadow-sm ring-1 ring-slate-200 transition-all hover:-translate-y-0.5 hover:shadow-md cursor-pointer dark:bg-slate-900 dark:ring-slate-700"
+              >
+                <span className={`relative flex size-10 shrink-0 items-center justify-center rounded-xl ${s.tone}`}>
+                  <s.icon className="size-5" />
                 </span>
-                <div
-                  className="w-full max-w-9 rounded-t-lg transition-all duration-200 group-hover:opacity-85"
-                  style={{ height: bar.h, backgroundColor: bar.color }}
-                  title={`${bar.day}: ${bar.amount}`}
-                />
-              </div>
-            ))}
-          </div>
-          <div className="flex items-center justify-between gap-3 pt-2 px-1">
-            {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => (
-              <span key={d} className="flex-1 text-center text-[11px] font-semibold text-muted-foreground">
-                {d}
-              </span>
+                <div className="min-w-0">
+                  <div className="text-xl font-black leading-none tabular-nums text-slate-900 dark:text-white">{s.value}</div>
+                  <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate mt-1">{s.label}</div>
+                </div>
+              </button>
             ))}
           </div>
         </div>
+      </section>
 
-        {/* Right 5 Cols: Commodity Mix Donut Chart */}
-        <div className="lg:col-span-5 bg-card rounded-2xl border p-5 shadow-card flex flex-col justify-between">
-          <div>
-            <h3 className="text-sm font-bold text-foreground">
-              {language === 'ta' ? 'விளைபொருள் விற்பனை பங்கு' : 'Commodity Mix Breakdown'}
-            </h3>
-            <p className="text-xs text-muted-foreground">
-              Share of total auction volume by produce category
-            </p>
+      {/* ───────── KPI cards ───────── */}
+      {kpis.length > 0 && (
+      <div className={`grid grid-cols-1 sm:grid-cols-2 gap-4 ${kpis.length >= 4 ? 'xl:grid-cols-4' : kpis.length === 3 ? 'xl:grid-cols-3' : ''}`}>
+        {kpis.map(k => (
+          <button
+            key={k.label}
+            onClick={() => onNavigate(k.path)}
+            className={`${card} group relative overflow-hidden p-5 text-left transition-all hover:-translate-y-0.5 hover:shadow-lg cursor-pointer`}
+          >
+            <span className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${k.accent}`} />
+            <div className="flex items-start justify-between gap-3">
+              <span className="text-xs font-bold text-muted-foreground leading-snug">{k.label}</span>
+              <span className={`flex size-10 shrink-0 items-center justify-center rounded-2xl ${k.tile}`}>
+                <k.icon className="size-5" />
+              </span>
+            </div>
+            <div className="mt-2 flex items-baseline gap-1.5">
+              <span className="text-[28px] font-black tracking-tight text-foreground tabular-nums leading-none">{k.value}</span>
+            </div>
+            <div className="mt-3 flex items-center justify-between text-[11px] font-medium text-muted-foreground">
+              <span>{k.foot}</span>
+              <ChevronRight className="size-4 opacity-0 -translate-x-1 transition-all group-hover:opacity-100 group-hover:translate-x-0" />
+            </div>
+          </button>
+        ))}
+      </div>
+      )}
+
+      {/* ───────── Charts ───────── */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        {/* Turnover by weekday */}
+        <section className={`${card} lg:col-span-7 p-5`}>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-foreground">{tx('Turnover by Day of Week', 'வார நாள் வாரியான விற்பனை')}</h3>
+              <p className="text-xs text-muted-foreground">
+                {tx('Gross auction sales (₹) for the selected period', 'தேர்ந்த காலத்தின் மொத்த ஏல விற்பனை (₹)')}
+              </p>
+            </div>
+            <div className="text-right">
+              <div className="text-lg font-black text-foreground tabular-nums">{formatCompactINR(totalFloorTurnover)}</div>
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{tx('Total', 'மொத்தம்')}</div>
+            </div>
           </div>
 
-          <div className="my-4 flex items-center justify-center gap-6">
-            {/* SVG Donut Chart */}
-            <div className="relative size-36 shrink-0">
-              <svg viewBox="0 0 36 36" className="size-full -rotate-90">
-                <circle cx="18" cy="18" r="15.915" fill="transparent" stroke="#0B7A72" strokeWidth="3.8" strokeDasharray="38 62" strokeDashoffset="0" />
-                <circle cx="18" cy="18" r="15.915" fill="transparent" stroke="#EFAE2E" strokeWidth="3.8" strokeDasharray="24 76" strokeDashoffset="-38" />
-                <circle cx="18" cy="18" r="15.915" fill="transparent" stroke="#2A6BB5" strokeWidth="3.8" strokeDasharray="18 82" strokeDashoffset="-62" />
-                <circle cx="18" cy="18" r="15.915" fill="transparent" stroke="#24894A" strokeWidth="3.8" strokeDasharray="12 88" strokeDashoffset="-80" />
-                <circle cx="18" cy="18" r="15.915" fill="transparent" stroke="#D9573B" strokeWidth="3.8" strokeDasharray="8 92" strokeDashoffset="-92" />
-              </svg>
-              <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                <span className="text-[10px] font-semibold text-muted-foreground uppercase">Total</span>
-                <span className="text-base font-bold text-foreground tabular-nums">1,010</span>
-              </div>
-            </div>
-
-            {/* Legend */}
-            <div className="space-y-2 text-xs flex-1 min-w-0">
-              {[
-                { label: 'Nadu Banana', pct: '38%', color: '#0B7A72' },
-                { label: 'Poovan Leaves', pct: '24%', color: '#EFAE2E' },
-                { label: 'Red Banana', pct: '18%', color: '#2A6BB5' },
-                { label: 'Nendran', pct: '12%', color: '#24894A' },
-                { label: 'Vegetables', pct: '8%', color: '#D9573B' },
-              ].map(item => (
-                <div key={item.label} className="flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-2 truncate text-foreground font-medium">
-                    <span className="size-2.5 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
-                    <span className="truncate">{item.label}</span>
-                  </span>
-                  <span className="font-mono font-bold text-muted-foreground tabular-nums">{item.pct}</span>
-                </div>
+          <div className="relative mt-5 h-52">
+            {/* gridlines */}
+            <div className="absolute inset-0 bottom-6 flex flex-col justify-between pointer-events-none">
+              {[0, 1, 2, 3].map(i => (
+                <div key={i} className="border-t border-dashed border-border/70" />
               ))}
             </div>
+            {maxWeekday === 0 ? (
+              <div className="absolute inset-0 bottom-6 flex items-center justify-center text-xs text-muted-foreground">
+                {tx('No sales in this period yet', 'இக்காலத்தில் விற்பனை இல்லை')}
+              </div>
+            ) : null}
+            <div className="relative flex h-full items-end gap-3 px-1">
+              {weekdayTurnover.map((amount, i) => {
+                const isPeak = i === peakIndex;
+                const pct = maxWeekday ? Math.max((amount / maxWeekday) * 100, amount > 0 ? 4 : 0) : 0;
+                return (
+                  <div key={i} className="group flex h-full flex-1 flex-col items-center justify-end gap-1.5">
+                    <div className="relative flex w-full flex-1 items-end justify-center pb-0">
+                      {amount > 0 && (
+                        <span
+                          className={`absolute left-1/2 -translate-x-1/2 text-[10px] font-bold tabular-nums whitespace-nowrap transition-opacity ${
+                            isPeak ? 'text-amber-600 dark:text-amber-400 opacity-100' : 'text-muted-foreground opacity-0 group-hover:opacity-100'
+                          }`}
+                          style={{ bottom: `calc(${pct}% + 4px)` }}
+                        >
+                          {formatCompactINR(amount)}
+                        </span>
+                      )}
+                      <div
+                        className={`w-full max-w-10 rounded-t-xl transition-all duration-300 group-hover:brightness-110 ${
+                          isPeak ? 'bg-gradient-to-t from-amber-500 to-amber-300' : 'bg-gradient-to-t from-[#0B7A72] to-teal-400'
+                        }`}
+                        style={{ height: `${pct}%` }}
+                        title={`${weekdayLabels[i]}: ₹${amount.toLocaleString('en-IN')}`}
+                      />
+                    </div>
+                    <span className={`h-4 text-[11px] font-semibold ${isPeak ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground'}`}>
+                      {weekdayLabels[i]}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        </section>
+
+        {/* Commodity mix */}
+        <section className={`${card} lg:col-span-5 p-5 flex flex-col`}>
+          <h3 className="text-sm font-bold text-foreground">{tx('Commodity Mix', 'விளைபொருள் பங்கு')}</h3>
+          <p className="text-xs text-muted-foreground">
+            {tx('Share of quantity sold by commodity', 'விற்ற அளவில் விளைபொருள் வாரியான பங்கு')}
+          </p>
+
+          {commodityMix.total === 0 ? (
+            <div className="flex flex-1 items-center justify-center py-10 text-xs text-muted-foreground">
+              {tx('No sales in this period yet', 'இக்காலத்தில் விற்பனை இல்லை')}
+            </div>
+          ) : (
+            <div className="mt-4 flex flex-1 flex-col sm:flex-row items-center gap-6">
+              <div className="relative size-40 shrink-0">
+                <svg viewBox="0 0 36 36" className="size-full -rotate-90">
+                  <circle cx="18" cy="18" r="15.915" fill="transparent" stroke="currentColor" strokeWidth="4" className="text-muted" />
+                  {commodityMix.slices.map(s => (
+                    <circle
+                      key={s.label}
+                      cx="18"
+                      cy="18"
+                      r="15.915"
+                      fill="transparent"
+                      stroke={s.color}
+                      strokeWidth="4"
+                      strokeDasharray={`${s.pct} ${100 - s.pct}`}
+                      strokeDashoffset={-s.offset}
+                    />
+                  ))}
+                </svg>
+                <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+                  <span className="text-[10px] font-semibold uppercase text-muted-foreground">{tx('Units sold', 'விற்ற அலகுகள்')}</span>
+                  <span className="text-xl font-black text-foreground tabular-nums">{commodityMix.total.toLocaleString('en-IN')}</span>
+                </div>
+              </div>
+
+              <ul className="w-full flex-1 min-w-0 space-y-2.5">
+                {commodityMix.slices.map(s => (
+                  <li key={s.label} className="text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex min-w-0 items-center gap-2 font-semibold text-foreground">
+                        <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: s.color }} />
+                        <span className="truncate">{s.label}</span>
+                      </span>
+                      <span className="font-bold tabular-nums text-muted-foreground">{Math.round(s.pct)}%</span>
+                    </div>
+                    <div className="mt-1 h-1.5 rounded-full bg-muted overflow-hidden">
+                      <div className="h-full rounded-full" style={{ width: `${s.pct}%`, backgroundColor: s.color }} />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </section>
       </div>
 
-      {/* Main Split: Banana & Leaves Rates (Left) & Recent Bills (Right) */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left 2 Cols: Banana & Leaves Rates List (No Grades!) */}
-        <div className="lg:col-span-2 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs p-4">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800 mb-3">
+      {/* ───────── Rates & recent bills ───────── */}
+      {(canSee('/products') || canSee('/reports')) && (
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        {canSee('/products') && (
+        <section className={`${card} ${canSee('/reports') ? 'lg:col-span-2' : 'lg:col-span-3'} p-5`}>
+          <div className="flex items-start justify-between gap-3 mb-4">
             <div>
-              <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                {t('commodityPriceTicker')}
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                {language === 'ta'
-                  ? 'அனைத்து விளைபொருட்கள் மற்றும் ரகங்களின் அடிப்படை சந்தை விலை விபரம்'
-                  : 'Benchmark rates per unit across registered agri commodities'}
+              <h3 className="text-sm font-bold text-foreground">{t('commodityPriceTicker')}</h3>
+              <p className="text-xs text-muted-foreground">
+                {tx('Benchmark rate per unit with shed charges', 'அலகு அடிப்படை விலை மற்றும் கொட்டகை கட்டணங்கள்')}
               </p>
             </div>
             <button
               onClick={() => onNavigate('/products')}
-              className="text-xs font-bold text-emerald-700 dark:text-emerald-400 hover:text-emerald-800 flex items-center gap-1 cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold text-primary hover:bg-muted cursor-pointer"
             >
-              <span>{t('viewAll')}</span>
-              <ChevronRight className="w-3.5 h-3.5" />
+              {t('viewAll')}
+              <ChevronRight className="size-3.5" />
             </button>
           </div>
 
-          <div className="overflow-x-auto">
-            {products.length === 0 ? (
-              <div className="text-center py-8 text-slate-400 text-xs">
-                No commodity varieties found. Add custom varieties in Products.
-              </div>
-            ) : (
+          {products.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-border py-10 text-center text-xs text-muted-foreground">
+              {tx('No commodities yet. Add them in Products.', 'விளைபொருட்கள் இல்லை. விளைபொருட்கள் பக்கத்தில் சேர்க்கவும்.')}
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
               <table className="w-full text-xs">
                 <thead>
-                  <tr className="border-b border-slate-200 dark:border-slate-800 text-left text-slate-500 dark:text-slate-400 font-bold">
-                    <th className="pb-2">{t('commodity')}</th>
-                    <th className="pb-2">வகை (Variety)</th>
-                    <th className="pb-2">{t('unit')}</th>
-                    <th className="pb-2 text-right text-emerald-800 dark:text-emerald-400">அடிப்படை விலை (Rate)</th>
-                    <th className="pb-2 text-center">வாடகை / கூலி</th>
+                  <tr className="text-left text-[11px] uppercase tracking-wide text-muted-foreground">
+                    <th className="pb-2 font-bold">{t('commodity')}</th>
+                    <th className="pb-2 font-bold">{t('unit')}</th>
+                    <th className="pb-2 font-bold text-right">{tx('Base Rate', 'அடிப்படை விலை')}</th>
+                    <th className="pb-2 font-bold text-right">{tx('Rent', 'வாடகை')}</th>
+                    <th className="pb-2 font-bold text-right">{tx('Coolie', 'கூலி')}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {products.slice(0, 5).map(p => (
-                    <tr key={p.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
-                      <td className="py-2.5">
-                        <div className="font-bold text-slate-900 dark:text-white">{p.name}</div>
-                        <div className="text-[10px] text-slate-500 dark:text-slate-400 font-tamil">{p.nameTamil}</div>
+                <tbody>
+                  {products.slice(0, 6).map((p, i) => (
+                    <tr key={p.id} className="border-t border-border/70 hover:bg-muted/50 transition-colors">
+                      <td className="py-2.5 pr-3">
+                        <div className="flex items-center gap-2.5">
+                          <span
+                            className="flex size-8 shrink-0 items-center justify-center rounded-lg text-[11px] font-black text-white"
+                            style={{ backgroundColor: CHART_COLORS[i % CHART_COLORS.length] }}
+                          >
+                            {pick(p.name, p.nameTamil).charAt(0)}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="font-bold text-foreground truncate">{pick(p.name, p.nameTamil)}</div>
+                            <div className="text-[10px] text-muted-foreground truncate">{pick(p.variety, p.varietyTamil)}</div>
+                          </div>
+                        </div>
                       </td>
-                      <td className="py-2.5 font-bold font-mono text-slate-700 dark:text-slate-300 uppercase">
-                        {p.variety}
+                      <td className="py-2.5 pr-3 font-semibold text-muted-foreground">{lu(p.unit)}</td>
+                      <td className="py-2.5 text-right">
+                        <span className="rounded-md bg-emerald-50 px-2 py-1 font-black tabular-nums text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+                          ₹{p.baseRatePerUnit.toFixed(2)}
+                        </span>
                       </td>
-                      <td className="py-2.5 font-semibold text-slate-600 dark:text-slate-300 font-tamil">
-                        {p.unit}
-                      </td>
-                      <td className="py-2.5 text-right font-black text-emerald-800 dark:text-emerald-400 font-mono text-sm">
-                        ₹{p.baseRatePerUnit.toFixed(2)}
-                      </td>
-                      <td className="py-2.5 text-center text-[10px] font-mono text-slate-500 dark:text-slate-400">
-                        வா: ₹{p.rentRatePerUnit} | கூ: ₹{p.coolieRatePerUnit}
-                      </td>
+                      <td className="py-2.5 text-right tabular-nums text-muted-foreground">₹{p.rentRatePerUnit}</td>
+                      <td className="py-2.5 text-right tabular-nums text-muted-foreground">₹{p.coolieRatePerUnit}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-            )}
-          </div>
-        </div>
+            </div>
+          )}
+        </section>
+        )}
 
-        {/* Right 1 Col: Recent Floor Auction Bills */}
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs p-4 flex flex-col">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800 mb-3">
+        {canSee('/reports') && (
+        <section className={`${card} ${canSee('/products') ? '' : 'lg:col-span-3'} p-5 flex flex-col`}>
+          <div className="flex items-start justify-between gap-3 mb-4">
             <div>
-              <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                {t('recentAuctionChits')}
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">Print in POS or A5</p>
+              <h3 className="text-sm font-bold text-foreground">{t('recentAuctionChits')}</h3>
+              <p className="text-xs text-muted-foreground">{tx('Print as POS slip or A5 sheet', 'POS சீட்டு அல்லது A5 தாளாக அச்சிடலாம்')}</p>
             </div>
             <button
               onClick={() => onNavigate('/reports')}
-              className="text-xs font-bold text-emerald-700 dark:text-emerald-400 hover:text-emerald-800 flex items-center gap-1 cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold text-primary hover:bg-muted cursor-pointer"
             >
-              <span>{t('viewAll')}</span>
-              <ChevronRight className="w-3.5 h-3.5" />
+              {t('viewAll')}
+              <ChevronRight className="size-3.5" />
             </button>
           </div>
 
-          <div className="space-y-2.5 flex-1 overflow-y-auto max-h-[380px]">
+          <div className="flex-1 space-y-2 overflow-y-auto max-h-[420px] pr-1">
             {transactions.length === 0 ? (
-              <div className="text-center py-12 text-slate-400 text-xs">
-                No bills recorded yet. Ready for live floor auctions.
+              <div className="rounded-xl border border-dashed border-border py-12 text-center text-xs text-muted-foreground">
+                {tx('No bills yet. Ready for the floor auction.', 'இதுவரை பில்கள் இல்லை. நேரடி ஏலத்திற்கு தயார்.')}
               </div>
             ) : (
-              transactions.map(tx => (
+              transactions.map(bill => (
                 <div
-                  key={tx.id}
-                  className="p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-emerald-300 dark:hover:border-emerald-700 hover:bg-emerald-50/30 dark:hover:bg-emerald-950/20 transition-all flex items-center justify-between"
+                  key={bill.id}
+                  className="group rounded-xl border border-border p-3 transition-all hover:border-primary/40 hover:bg-muted/40"
                 >
-                  <div className="space-y-0.5">
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-mono text-xs font-black text-slate-900 dark:text-white">Bill #{tx.billNumber}</span>
-                      <span className="text-[10px] text-slate-400">• {tx.time}</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-[11px] font-black text-foreground">
+                      #{bill.billNumber}
+                    </span>
+                    <span className="text-[10px] text-muted-foreground">
+                      {bill.date} • {bill.time}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 flex items-end justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-foreground truncate">
+                        {bill.quantity} {lu(bill.unit)} • {pick(bill.productName, bill.productNameTamil)}
+                      </div>
+                      <div className="text-[11px] text-muted-foreground truncate">
+                        {sellerName(bill)} → {buyerName(bill)}
+                      </div>
                     </div>
-                    <div className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                      {tx.quantity} {tx.itemType === 'Leaf' ? 'இலை கட்டு' : 'தார்'} - {tx.variety}
-                    </div>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                      Farmer: <span className="font-semibold text-slate-700 dark:text-slate-300">{tx.sellerName}</span> → Trader:{' '}
-                      <span className="font-semibold text-slate-700 dark:text-slate-300">{tx.buyerTradeName}</span>
+                    <div className="text-sm font-black tabular-nums text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+                      ₹{bill.grossAmount.toLocaleString('en-IN')}
                     </div>
                   </div>
-                  <div className="text-right space-y-1">
-                    <div className="text-xs font-black text-emerald-800 dark:text-emerald-400 font-mono">
-                      ₹{tx.grossAmount.toFixed(2)}
-                    </div>
-                    <div className="flex items-center gap-1 justify-end">
-                      <button
-                        onClick={() => setSelectedPosReceipt(tx)}
-                        className="px-1.5 py-0.5 rounded-xs bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-[9px] font-bold text-slate-700 dark:text-slate-300 cursor-pointer"
-                        title="Print 80mm POS Slip"
-                      >
-                        POS
-                      </button>
-                      <button
-                        onClick={() => setSelectedA5Receipt(tx)}
-                        className="px-1.5 py-0.5 rounded-xs bg-emerald-100 hover:bg-emerald-200 dark:bg-emerald-950 dark:hover:bg-emerald-900 text-[9px] font-bold text-emerald-900 dark:text-emerald-300 cursor-pointer"
-                        title="Print KVS A5 Sheet"
-                      >
-                        A5 Sheet
-                      </button>
-                    </div>
+                  <div className="mt-2 flex items-center gap-1.5">
+                    <button
+                      onClick={() => setSelectedPosReceipt(bill)}
+                      className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-1 text-[10px] font-bold text-foreground hover:bg-border cursor-pointer"
+                      title={tx('Print 80mm POS slip', '80mm POS சீட்டு அச்சிடு')}
+                    >
+                      <Printer className="size-3" /> POS
+                    </button>
+                    <button
+                      onClick={() => setSelectedA5Receipt(bill)}
+                      className="inline-flex items-center gap-1 rounded-md bg-emerald-100 px-2 py-1 text-[10px] font-bold text-emerald-900 hover:bg-emerald-200 dark:bg-emerald-950 dark:text-emerald-300 dark:hover:bg-emerald-900 cursor-pointer"
+                      title={tx('Print A5 sheet', 'A5 தாள் அச்சிடு')}
+                    >
+                      <Printer className="size-3" /> {tx('A5 Sheet', 'A5 தாள்')}
+                    </button>
                   </div>
                 </div>
               ))
             )}
           </div>
-        </div>
+        </section>
+        )}
       </div>
-
-      {/* A5 Receipt Modal */}
-      {selectedA5Receipt && (
-        <KvsA5Receipt
-          transaction={selectedA5Receipt}
-          profile={profile}
-          onClose={() => setSelectedA5Receipt(null)}
-        />
       )}
 
-      {/* POS Thermal Receipt Modal */}
+      {selectedA5Receipt && (
+        <KvsA5Receipt transaction={selectedA5Receipt} profile={profile} onClose={() => setSelectedA5Receipt(null)} />
+      )}
       {selectedPosReceipt && (
-        <PosThermalReceipt
-          transaction={selectedPosReceipt}
-          profile={profile}
-          onClose={() => setSelectedPosReceipt(null)}
-        />
+        <PosThermalReceipt transaction={selectedPosReceipt} profile={profile} onClose={() => setSelectedPosReceipt(null)} />
       )}
     </div>
   );

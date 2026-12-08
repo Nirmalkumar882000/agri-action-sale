@@ -1,12 +1,32 @@
 import { Language } from '../types';
 
+const TAMIL_RE = /[஀-௿]/;
+
+/**
+ * Splits a bilingual label such as "Bunch (தார்)" or "வாடகை (Rent)" and returns
+ * only the part for the requested language. Strings that are not bilingual are
+ * returned unchanged.
+ */
+export const localizeBilingual = (value: string | undefined | null, lang: Language): string => {
+  if (!value) return '';
+  const m = value.match(/^\s*(.+?)\s*\(([^()]+)\)\s*$/);
+  if (!m) return value;
+  const [, outer, inner] = m;
+  const outerTa = TAMIL_RE.test(outer);
+  const innerTa = TAMIL_RE.test(inner);
+  if (outerTa === innerTa) return value; // not a mixed EN/TA pair
+  const ta = outerTa ? outer : inner;
+  const en = outerTa ? inner : outer;
+  return lang === 'ta' ? ta : en;
+};
+
 export const translations: Record<Language, Record<string, string>> = {
   en: {
     // Brand & App
     appName: 'KVS Banana & Leaves Mandi',
     portalSubtitle: 'Banana & Banana Leaves Wholesale Commission Mandi',
     searchPlaceholder: 'Search farmers, traders, banana varieties, bills...',
-    switchLanguage: 'தமிழ்',
+    switchLanguage: 'Language',
     activeRole: 'Role',
     switchBranch: 'Mandi Shed',
     logout: 'Logout',
@@ -15,9 +35,9 @@ export const translations: Record<Language, Record<string, string>> = {
 
     // Navigation
     navDashboard: 'Mandi Dashboard',
-    navSellers: 'Farmers (Sellers / விவசாயிகள்)',
-    navBuyers: 'Buyers (வியாபாரிகள்)',
-    navProducts: 'Commodities & Products (விளைபொருட்கள்)',
+    navSellers: 'Farmers (Sellers)',
+    navBuyers: 'Buyers',
+    navProducts: 'Commodities & Products',
     navOfflineAuction: 'Mandi Floor Auction (Manual)',
     navOfflineLive: 'Live Floor Calling Desk',
     navOnlineAuction: 'Digital Remote Auction',
@@ -90,14 +110,14 @@ export const translations: Record<Language, Record<string, string>> = {
     productsSubtitle: 'Configure produce varieties, packaging units, benchmark floor rates, and statutory mandi fees for any agricultural commodity.',
     addProduct: '+ Add Commodity / Variety',
     commodity: 'Commodity & Variety',
-    variety: 'Variety (வகை)',
-    category: 'Category (பிரிவு)',
+    variety: 'Variety',
+    category: 'Category',
     unit: 'Unit of Measure',
     basePrice: 'Benchmark Rate (₹ / Unit)',
-    coolieRate: 'Coolie / கூலி (₹)',
-    rentRate: 'Rent / வாடகை (₹)',
-    magimaiRate: 'Magimai / மகிமை (₹)',
-    commissionRate: 'Commission / கமிஷன் (%)',
+    coolieRate: 'Coolie (₹)',
+    rentRate: 'Rent (₹)',
+    magimaiRate: 'Magimai (₹)',
+    commissionRate: 'Commission (%)',
 
     // Floor Auction
     floorAuctionDesk: 'Mandi Floor Auction Engine (Manual / Live)',
@@ -116,20 +136,20 @@ export const translations: Record<Language, Record<string, string>> = {
     buyerCreditWarning: 'Warning: Trader purchase exceeds authorized deposit and credit limit!',
 
     // Receipt Terms (KVS Receipts)
-    mandiChitHeader: 'வாழைக்காய், இலை கமிஷன் வியாபாரம்',
-    lotSerial: 'Bill No / எண்',
-    date: 'Date / தேதி',
-    time: 'Time / நேரம்',
-    sellerLabel: 'Farmer (விற்பனையாளர்)',
-    buyerLabel: 'Buyer (வாங்குவோர்)',
-    itemDetails: 'Produce & Variety (பொருள் / வகை)',
-    rateLabel: 'Rate / Unit (விலை)',
-    grossTotal: 'Gross Total (மொத்த தொகை)',
-    rentCharge: 'வாடகை (Rent)',
-    coolieCharge: 'கூலி (Coolie)',
-    magimaiCharge: 'மகிமை (Magimai)',
-    commissionCharge: 'கமிஷன் (Commission)',
-    balancePayable: 'Balance (நிகர வரவு)',
+    mandiChitHeader: 'Banana & Leaf Commission Trade',
+    lotSerial: 'Bill No',
+    date: 'Date',
+    time: 'Time',
+    sellerLabel: 'Farmer (Seller)',
+    buyerLabel: 'Buyer',
+    itemDetails: 'Produce & Variety',
+    rateLabel: 'Rate / Unit',
+    grossTotal: 'Gross Total',
+    rentCharge: 'Rent',
+    coolieCharge: 'Coolie',
+    magimaiCharge: 'Magimai',
+    commissionCharge: 'Commission',
+    balancePayable: 'Net Balance',
     authorizedSign: 'Authorized Signature',
 
     // Online Auction
@@ -153,7 +173,7 @@ export const translations: Record<Language, Record<string, string>> = {
     reportsCenter: 'Mandi Billing, Reports & Company Profile',
     reportsSubtitle: 'Generate POS 80mm thermal receipts, A5 Portrait sheets, Farmer Settlement Patti, and manage Mandi Profile.',
     tabDailySales: 'Daily Sales Sheet',
-    tabFarmerPatti: 'Farmer Settlement Patti (விற்பனை ரசீது)',
+    tabFarmerPatti: 'Farmer Settlement Patti',
     tabPosBill: 'POS Thermal Bill (80mm / 3")',
     tabA5Receipt: 'KVS A5 Sheet Receipt',
     tabCompanyProfile: 'Company Profile & Settings',
@@ -218,7 +238,7 @@ export const translations: Record<Language, Record<string, string>> = {
     appName: 'கேவிஎஸ் வாழைக்காய் & இலை மண்டி',
     portalSubtitle: 'வாழைக்காய், இலை கமிஷன் வியாபாரம் & நேரடி ஏல தளம்',
     searchPlaceholder: 'விவசாயிகள், வியாபாரிகள், வாழை ரகங்கள், பில்கள் தேடுக...',
-    switchLanguage: 'English',
+    switchLanguage: 'மொழி',
     activeRole: 'பணி நிலை',
     switchBranch: 'மண்டி கொட்டகை',
     logout: 'வெளியேறு',
@@ -230,12 +250,12 @@ export const translations: Record<Language, Record<string, string>> = {
     navSellers: 'விவசாயிகள் (விற்பனையாளர்)',
     navBuyers: 'மொத்த வியாபாரிகள் (வாங்குவோர்)',
     navProducts: 'விளைபொருட்கள் & ரகங்கள்',
-    navOfflineAuction: 'மண்டி நேரடி தரை ஏலம் (Manual)',
+    navOfflineAuction: 'மண்டி நேரடி தரை ஏலம்',
     navOfflineLive: 'நேரலை ஏல கூவல் மேடை',
     navOnlineAuction: 'இணையதள டிஜிட்டல் ஏலம்',
     navReports: 'பில்லிங், அறிக்கைகள் & மண்டி சுயவிவரம்',
     navWorkforce: 'பணியாளர்கள் மேலாண்மை',
-    navEmployees: 'பணியாளர் விவரம் (RBAC)',
+    navEmployees: 'பணியாளர் விவரம் & அனுமதி',
     navAttendance: 'தினசரி ஷிப்ட் வருகை',
     navAdvances: 'பணியாளர் ரொக்க அட்வான்ஸ்',
     navSalaryPayroll: 'சம்பளம் & பேரோல் கணக்கீடு',
@@ -312,7 +332,7 @@ export const translations: Record<Language, Record<string, string>> = {
     commissionRate: 'கமிஷன் (%)',
 
     // Floor Auction
-    floorAuctionDesk: 'மண்டி நேரடி தரை ஏல மேடை (Floor Auction)',
+    floorAuctionDesk: 'மண்டி நேரடி தரை ஏல மேடை',
     floorAuctionSubtitle: 'எண்ணிக்கை சரிபார்ப்பு, வியாபாரி டோக்கன் தேர்வு, திறந்த கூவல் ஏலம் மற்றும் உடனடி ரசீது அச்சிடுதல்.',
     startLiveAuction: 'நேரலை கூவல் மேடையை தொடங்கு',
     activeCallingLot: 'செயலில் உள்ள கூவல் லாட்',
@@ -322,7 +342,7 @@ export const translations: Record<Language, Record<string, string>> = {
     quickAddBuyer: '+ உடனடி வியாபாரி சேர்க்க',
     winningRate: 'இறுதி ஏல விலை (₹ / அலகு)',
     calculatedTotal: 'மொத்த விற்பனை மதிப்பு',
-    completeLotEnter: 'விற்பனையை முடி (Enter அழுத்துக)',
+    completeLotEnter: 'விற்பனையை முடி (Enter விசை)',
     printSaleChit: 'விற்பனை சீட்டு அச்சிடு (POS / A5)',
     nextLot: 'அடுத்த லாட்',
     buyerCreditWarning: 'எச்சரிக்கை: வியாபாரியின் கொள்முதல் அவரது கடன் வரம்பை விட அதிகமாக உள்ளது!',
@@ -336,12 +356,12 @@ export const translations: Record<Language, Record<string, string>> = {
     buyerLabel: 'வியாபாரி',
     itemDetails: 'பொருள் மற்றும் ரகம்',
     rateLabel: 'விலை / அலகு',
-    grossTotal: 'மொத்தம் (Gross)',
+    grossTotal: 'மொத்த தொகை',
     rentCharge: 'வாடகை',
     coolieCharge: 'கூலி',
     magimaiCharge: 'மகிமை',
     commissionCharge: 'கமிஷன்',
-    balancePayable: 'Balance (நிகர வரவு)',
+    balancePayable: 'நிகர வரவு',
     authorizedSign: 'அங்கீகரிக்கப்பட்ட கையொப்பம்',
 
     // Online Auction
@@ -369,7 +389,7 @@ export const translations: Record<Language, Record<string, string>> = {
     tabPosBill: 'POS தெர்மல் பில் (80mm)',
     tabA5Receipt: 'KVS A5 விற்பனை சீட்டு',
     tabCompanyProfile: 'மண்டி நிறுவன விவரங்கள் & அமைப்புகள்',
-    exportExcel: 'எக்செல் (CSV) ஏற்றுமதி',
+    exportExcel: 'எக்செல் ஏற்றுமதி',
     downloadPdf: 'அறிக்கை அச்சிடு / PDF',
     generatePatti: 'விவசாயி பட்டி உருவாக்கு',
     grossProduceValue: 'பொருளின் மொத்த மதிப்பு',
@@ -378,12 +398,12 @@ export const translations: Record<Language, Record<string, string>> = {
 
     // Workforce
     workforceManagement: 'பணியாளர்கள் & மனிதவள மேலாண்மை',
-    employeeDetails: 'பணியாளர் விவரம் & பங்கு அனுமதி (RBAC)',
+    employeeDetails: 'பணியாளர் விவரம் & பங்கு அனுமதி',
     employeeSubtitle: 'பணியாளர்களை இணைத்தல், பங்கு அனுமதி வழங்குதல், கடவுச்சொல் மற்றும் கிளை மேலாண்மை.',
     addEmployee: '+ புதிய பணியாளர் சேர்க்க',
     employeeCode: 'பணியாளர் எண்',
     fullName: 'முழு பெயர்',
-    assignedRole: 'பணி நிலை (Role)',
+    assignedRole: 'பணி நிலை',
     joiningDate: 'சேர்ந்த தேதி',
     salaryBasis: 'சம்பள முறை',
     baseWage: 'அடிப்படை ஊதியம் (₹)',
@@ -422,7 +442,7 @@ export const translations: Record<Language, Record<string, string>> = {
     status: 'நிலை',
     filter: 'வடிகட்டு',
     resetData: 'மாதிரி தரவை மீட்டமை',
-    accessDenied: 'அனுமதி மறுக்கப்பட்டது (RBAC)',
+    accessDenied: 'அனுமதி மறுக்கப்பட்டது',
     accessDeniedDesc: 'உங்கள் தற்போதைய பணி நிலைக்கு இந்தப் பக்கத்தை அணுகும் அனுமதி வழங்கப்படவில்லை.',
   },
 };

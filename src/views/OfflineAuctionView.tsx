@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useApp } from '../context/AppContext';
 import { InwardLot, AuctionTransaction, Seller, Buyer } from '../types';
 import {
@@ -38,6 +38,9 @@ interface OfflineAuctionViewProps {
 export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNavigate, defaultView = 'products' }) => {
   const {
     t,
+    tx,
+    pick,
+    lu,
     language,
     profile,
     lots,
@@ -76,6 +79,8 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
 
   // Receipt Modal State
   const [activeReceipt, setActiveReceipt] = useState<AuctionTransaction | null>(null);
+  // Last sale per lot, shown as an inline confirmation instead of opening the bill popup.
+  const [lastSale, setLastSale] = useState<{ [lotId: string]: AuctionTransaction }>({});
   const [receiptFormat, setReceiptFormat] = useState<'a5' | 'pos'>('a5');
 
   // Quick Action Modals
@@ -185,9 +190,27 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
   }, [activeSellerLots, expandedLotId]);
 
   // Initialize bidding inputs for a lot if not set
+  // Whenever a lot's saved balance changes (after a sale), reset its Qty box to the new balance.
+  // This reads the real stored quantity, so the form can never drift from what is left.
+  const prevAvailable = useRef<{ [lotId: string]: number }>({});
+  useEffect(() => {
+    const changed: { [lotId: string]: number } = {};
+    lots.forEach(l => {
+      const before = prevAvailable.current[l.id];
+      if (before !== undefined && before !== l.availableQuantity) changed[l.id] = l.availableQuantity;
+      prevAvailable.current[l.id] = l.availableQuantity;
+    });
+    if (Object.keys(changed).length) setBiddingQty(prev => ({ ...prev, ...changed }));
+  }, [lots]);
+
+  // Guards against one key press / click submitting the same sale twice.
+  const submitLock = useRef(false);
+
   const getBiddingValues = (lot: InwardLot) => {
-    const qty = biddingQty[lot.id] !== undefined ? biddingQty[lot.id] : lot.availableQuantity;
-    const rate = biddingRate[lot.id] !== undefined ? biddingRate[lot.id] : 680;
+    const qty =
+      biddingQty[lot.id] !== undefined ? Math.min(biddingQty[lot.id], lot.availableQuantity) : lot.availableQuantity;
+    // "rate" here is the TOTAL price for the entered quantity (not per unit).
+    const rate = biddingRate[lot.id] !== undefined ? biddingRate[lot.id] : 0;
     const buyerId = biddingBuyerId[lot.id] || buyers[0]?.id || '';
     return { qty, rate, buyerId };
   };
@@ -224,7 +247,7 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
   const handleSaveSeller = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newSeller.name.trim() || !newSeller.mobile.trim()) {
-      alert('Please enter Farmer Name and Mobile');
+      alert(tx('Please enter Farmer Name and Mobile', 'விவசாயி பெயர் மற்றும் கைபேசி எண்ணை உள்ளிடவும்'));
       return;
     }
     const created = addSeller({
@@ -249,7 +272,7 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
       totalLotsCount: 0,
       totalVolume: 0,
     });
-    alert(`Farmer "${created.name}" registered successfully!`);
+    alert(tx(`Farmer "${created.name}" registered successfully!`, `விவசாயி "${created.name}" வெற்றிகரமாகப் பதிவு செய்யப்பட்டார்!`));
     setShowAddSellerModal(false);
     setNewSeller({ name: '', nameTamil: '', village: '', mobile: '', district: 'Tirunelveli', taluk: 'Ambasamudram' });
   };
@@ -259,7 +282,7 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
     e.preventDefault();
     const sel = sellers.find(s => s.id === newLot.sellerId) || sellers[0];
     if (!sel) {
-      alert('Please select or add a seller first.');
+      alert(tx('Please select or add a seller first.', 'முதலில் ஒரு விவசாயியைத் தேர்ந்தெடுக்கவும் அல்லது சேர்க்கவும்.'));
       return;
     }
     const created = addInwardLot({
@@ -283,7 +306,7 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
       vehicleNumber: newLot.vehicleNumber,
       status: 'Inwarded',
     });
-    alert(`Produce Lot #${created.lotNumber} (${created.productName}) inwarded successfully!`);
+    alert(tx(`Produce Lot #${created.lotNumber} (${created.productName}) inwarded successfully!`, `லாட் #${created.lotNumber} (${created.productNameTamil || created.productName}) வெற்றிகரமாக வரவு வைக்கப்பட்டது!`));
     setShowAddProductModal(false);
   };
 
@@ -291,7 +314,7 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
   const handleSaveBuyer = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newBuyer.tradeName.trim() || !newBuyer.mobile.trim()) {
-      alert('Please enter Buyer Shop Name and Mobile');
+      alert(tx('Please enter Buyer Shop Name and Mobile', 'வியாபாரி கடை பெயர் மற்றும் கைபேசி எண்ணை உள்ளிடவும்'));
       return;
     }
     const created = addBuyer({
@@ -309,7 +332,7 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
       licenseNo: 'LIC-MND-' + Math.floor(1000 + Math.random() * 9000),
       status: 'Active',
     });
-    alert(`Trader "${created.tradeName}" registered with Paddle ${created.paddleNumber}!`);
+    alert(tx(`Trader "${created.tradeName}" registered with Paddle ${created.paddleNumber}!`, `வியாபாரி "${created.tradeName}" ஏல எண் ${created.paddleNumber} உடன் பதிவு செய்யப்பட்டார்!`));
     setShowAddBuyerModal(false);
     setNewBuyer({
       name: '',
@@ -322,41 +345,50 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
 
   // Handle Auction Sale Completion
   const handleCompleteSaleForLot = (lot: InwardLot) => {
+    if (submitLock.current) return;
+    submitLock.current = true;
+    setTimeout(() => {
+      submitLock.current = false;
+    }, 400);
+
     const { qty, rate, buyerId } = getBiddingValues(lot);
     const buyer = buyers.find(b => b.id === buyerId) || buyers[0];
 
     if (!buyer) {
-      alert('Please select a wholesale trader with a paddle number.');
+      alert(tx('Please select a wholesale trader with a paddle number.', 'ஏல எண் உள்ள மொத்த வியாபாரியைத் தேர்ந்தெடுக்கவும்.'));
       return;
     }
     const parsedQty = Number(qty);
     const parsedRate = Number(rate);
 
     if (isNaN(parsedQty) || parsedQty <= 0 || parsedQty > lot.availableQuantity) {
-      alert(`Please enter a valid quantity (1 to ${lot.availableQuantity}).`);
+      alert(tx(`Please enter a valid quantity (1 to ${lot.availableQuantity}).`, `சரியான அளவை உள்ளிடவும் (1 முதல் ${lot.availableQuantity} வரை).`));
       return;
     }
     if (isNaN(parsedRate) || parsedRate <= 0) {
-      alert('Please enter a valid winning bid rate.');
+      alert(tx('Please enter the total sale price.', 'மொத்த விற்பனை விலையை உள்ளிடவும்.'));
       return;
     }
 
-    const tx = completeFloorAuctionLot({
+    const txn = completeFloorAuctionLot({
       lot,
       weighedQuantity: parsedQty,
-      winningRate: parsedRate,
+      winningRate: parsedRate / parsedQty,
+      totalAmount: parsedRate,
       buyer,
     });
 
     // Maintain current seller selection so view stays stable
     setSelectedSellerId(lot.sellerId);
 
-    // Automatically trigger instant receipt preview modal
-    setActiveReceipt(tx);
-    setReceiptFormat('a5');
+    // No popup: refresh the form with the remaining balance so the next sale can be keyed in straight away.
+    // (Qty is reset to the new balance by the effect above once the lot is updated.)
+    const remaining = Math.max(0, lot.availableQuantity - parsedQty);
+    setBiddingRate(prev => ({ ...prev, [lot.id]: 0 }));
+    setLastSale(prev => ({ ...prev, [lot.id]: txn }));
 
-    // Switch sub-tab of this lot to 'completed'
-    setLotSubTab(prev => ({ ...prev, [lot.id]: 'completed' }));
+    // Stay on Pending while stock is left; move to Completed once the lot is fully sold.
+    setLotSubTab(prev => ({ ...prev, [lot.id]: remaining > 0 ? 'pending' : 'completed' }));
   };
 
   return (
@@ -370,10 +402,10 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-                Manual Auction Products
+                {tx('Manual Auction Products', 'நேரடி ஏலப் பொருட்கள்')}
               </h1>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Manage products that will participate in today's auction.
+                {tx("Manage products that will participate in today's auction.", 'இன்றைய ஏலத்தில் பங்கேற்கும் பொருட்களை நிர்வகிக்கவும்.')}
               </p>
             </div>
 
@@ -384,7 +416,7 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
                 className="px-3.5 py-2 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-xs font-bold border border-slate-300 dark:border-slate-700 flex items-center gap-1.5 shadow-xs transition-all cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                <span>Add Seller</span>
+                <span>{tx('Add Seller', 'விவசாயி சேர்')}</span>
               </button>
 
               <button
@@ -393,7 +425,7 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
                 className="px-3.5 py-2 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-xs font-bold border border-slate-300 dark:border-slate-700 flex items-center gap-1.5 shadow-xs transition-all cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                <span>Add Product</span>
+                <span>{tx('Add Product', 'பொருள் சேர்')}</span>
               </button>
 
               <button
@@ -402,7 +434,7 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
                 className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black flex items-center gap-2 shadow-md shadow-emerald-600/25 transition-all hover:scale-105 active:scale-95 cursor-pointer"
               >
                 <Play className="w-3.5 h-3.5 fill-white" />
-                <span>Start Auction</span>
+                <span>{tx('Start Auction', 'ஏலம் தொடங்கு')}</span>
               </button>
             </div>
           </div>
@@ -418,7 +450,7 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
                 <div className="text-2xl font-black text-slate-900 dark:text-white font-mono">
                   {totalSellersCount}
                 </div>
-                <div className="text-xs font-bold text-slate-500 dark:text-slate-400">Total Sellers</div>
+                <div className="text-xs font-bold text-slate-500 dark:text-slate-400">{tx('Total Sellers', 'மொத்த விவசாயிகள்')}</div>
               </div>
             </div>
 
@@ -431,7 +463,7 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
                 <div className="text-2xl font-black text-slate-900 dark:text-white font-mono">
                   {totalProductsCount}
                 </div>
-                <div className="text-xs font-bold text-slate-500 dark:text-slate-400">Total Products</div>
+                <div className="text-xs font-bold text-slate-500 dark:text-slate-400">{tx('Total Products', 'மொத்த பொருட்கள்')}</div>
               </div>
             </div>
 
@@ -444,7 +476,7 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
                 <div className="text-2xl font-black text-slate-900 dark:text-white font-mono">
                   {pendingAuctionsCount}
                 </div>
-                <div className="text-xs font-bold text-slate-500 dark:text-slate-400">Pending Auctions</div>
+                <div className="text-xs font-bold text-slate-500 dark:text-slate-400">{tx('Pending Auctions', 'நிலுவை ஏலங்கள்')}</div>
               </div>
             </div>
 
@@ -457,7 +489,7 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
                 <div className="text-2xl font-black text-slate-900 dark:text-white font-mono">
                   {totalQuantitySum}
                 </div>
-                <div className="text-xs font-bold text-slate-500 dark:text-slate-400">Total Quantity</div>
+                <div className="text-xs font-bold text-slate-500 dark:text-slate-400">{tx('Total Quantity', 'மொத்த அளவு')}</div>
               </div>
             </div>
           </div>
@@ -468,7 +500,7 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
             <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex flex-col md:flex-row items-start md:items-center justify-between gap-3 bg-white dark:bg-slate-900">
               <div className="flex items-center gap-2">
                 <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                  Products Ready For Auction
+                  {tx('Products Ready For Auction', 'ஏலத்திற்குத் தயாரான பொருட்கள்')}
                 </h3>
               </div>
 
@@ -478,7 +510,7 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
                   <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
                   <input
                     type="text"
-                    placeholder="Search products, sellers..."
+                    placeholder={tx('Search products, sellers...', 'பொருட்கள், விவசாயிகளைத் தேடு...')}
                     value={productSearch}
                     onChange={e => setProductSearch(e.target.value)}
                     className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-hidden focus:border-emerald-500 font-medium"
@@ -506,7 +538,7 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
 
                 {/* Product Count Pill */}
                 <span className="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0">
-                  {filteredProductsTable.length} products
+                  {filteredProductsTable.length} {tx('products', 'பொருட்கள்')}
                 </span>
               </div>
             </div>
@@ -516,16 +548,16 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
               <table className="w-full text-xs text-left">
                 <thead className="bg-slate-50/80 dark:bg-slate-950/50 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider text-[10px]">
                   <tr>
-                    <th className="py-3 px-3.5">S.NO</th>
-                    <th className="py-3 px-3.5">SELLER NAME</th>
-                    <th className="py-3 px-3.5">PRODUCT</th>
-                    <th className="py-3 px-3.5">VARIETY</th>
-                    <th className="py-3 px-3.5">CATEGORY</th>
-                    <th className="py-3 px-3.5 text-center">QUANTITY</th>
-                    <th className="py-3 px-3.5">UNIT</th>
-                    <th className="py-3 px-3.5">DATE & TIME</th>
-                    <th className="py-3 px-3.5 text-center">STATUS</th>
-                    <th className="py-3 px-3.5 text-center">ACTION</th>
+                    <th className="py-3 px-3.5">{tx('S.NO', 'வ.எண்')}</th>
+                    <th className="py-3 px-3.5">{tx('SELLER NAME', 'விவசாயி பெயர்')}</th>
+                    <th className="py-3 px-3.5">{tx('PRODUCT', 'பொருள்')}</th>
+                    <th className="py-3 px-3.5">{tx('VARIETY', 'ரகம்')}</th>
+                    <th className="py-3 px-3.5">{tx('CATEGORY', 'வகை')}</th>
+                    <th className="py-3 px-3.5 text-center">{tx('QUANTITY', 'அளவு')}</th>
+                    <th className="py-3 px-3.5">{tx('UNIT', 'அலகு')}</th>
+                    <th className="py-3 px-3.5">{tx('DATE & TIME', 'தேதி & நேரம்')}</th>
+                    <th className="py-3 px-3.5 text-center">{tx('STATUS', 'நிலை')}</th>
+                    <th className="py-3 px-3.5 text-center">{tx('ACTION', 'செயல்')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-800 dark:text-slate-200">
@@ -534,10 +566,10 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
                       <td colSpan={10} className="py-12 text-center text-slate-400">
                         <Package className="w-8 h-8 mx-auto text-slate-300 dark:text-slate-600 mb-2" />
                         <p className="font-bold text-xs text-slate-600 dark:text-slate-400">
-                          No products added yet.
+                          {tx('No products added yet.', 'இதுவரை பொருட்கள் எதுவும் சேர்க்கப்படவில்லை.')}
                         </p>
                         <p className="text-[11px] text-slate-400 mt-0.5">
-                          Click "+ Add Product" to inward produce lots for today's auction.
+                          {tx(`Click "+ Add Product" to inward produce lots for today's auction.`, 'இன்றைய ஏலத்திற்கு லாட்களை வரவு வைக்க "+ பொருள் சேர்" அழுத்தவும்.')}
                         </p>
                       </td>
                     </tr>
@@ -563,24 +595,19 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
                               </div>
                             </td>
                             <td className="py-3 px-3.5 font-bold text-slate-800 dark:text-slate-200">
-                              {lot.productName}
-                              {lot.productNameTamil && (
-                                <span className="block text-[10px] text-emerald-600 dark:text-emerald-400 font-tamil font-normal">
-                                  {lot.productNameTamil}
-                                </span>
-                              )}
+                              {pick(lot.productName, lot.productNameTamil)}
                             </td>
                             <td className="py-3 px-3.5 font-mono font-bold text-slate-700 dark:text-slate-300 uppercase">
                               {lot.variety}
                             </td>
                             <td className="py-3 px-3.5 font-medium text-slate-600 dark:text-slate-400">
-                              {lot.category || (lot.itemType === 'Leaf' ? 'Leaves' : 'Bananas')}
+                              {lot.category ? lu(lot.category) : lot.itemType === 'Leaf' ? tx('Leaves', 'இலைகள்') : tx('Bananas', 'வாழை')}
                             </td>
                             <td className="py-3 px-3.5 text-center font-mono font-black text-slate-900 dark:text-white text-xs">
                               {lot.availableQuantity}
                             </td>
                             <td className="py-3 px-3.5 font-medium text-slate-600 dark:text-slate-400">
-                              {lot.unit}
+                              {lu(lot.unit)}
                             </td>
                             <td className="py-3 px-3.5 text-slate-500 dark:text-slate-400 font-mono text-[11px] whitespace-nowrap">
                               {lot.arrivalDate || '2026-11-25'}
@@ -589,11 +616,11 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
                               {isAvailable ? (
                                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 inline-flex items-center gap-1">
                                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                                  Ready
+                                  {tx('Ready', 'தயார்')}
                                 </span>
                               ) : (
                                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
-                                  Sold
+                                  {tx('Sold', 'விற்கப்பட்டது')}
                                 </span>
                               )}
                             </td>
@@ -609,7 +636,7 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
                                   className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] shadow-xs transition-all hover:scale-105 active:scale-95 cursor-pointer inline-flex items-center gap-1"
                                 >
                                   <Gavel className="w-3 h-3" />
-                                  <span>Start Bidding</span>
+                                  <span>{tx('Start Bidding', 'ஏலம் தொடங்கு')}</span>
                                 </button>
                               ) : (
                                 <button
@@ -621,7 +648,7 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
                                   }}
                                   className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold text-[11px] cursor-pointer"
                                 >
-                                  View Chits
+                                  {tx('View Chits', 'சீட்டுகளைப் பார்')}
                                 </button>
                               )}
                             </td>
@@ -636,7 +663,7 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
             {/* Pagination / Table Footer */}
             <div className="p-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
               <div className="flex items-center gap-2">
-                <span>Rows per page:</span>
+                <span>{tx('Rows per page', 'ஒரு பக்கத்தில் வரிசைகள்')}:</span>
                 <select
                   value={rowsPerPage}
                   onChange={e => {
@@ -654,11 +681,17 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
               <div className="flex items-center gap-3">
                 <span className="font-mono">
                   {filteredProductsTable.length === 0
-                    ? '0-0 of 0'
-                    : `${(currentPage - 1) * rowsPerPage + 1}-${Math.min(
-                        currentPage * rowsPerPage,
-                        filteredProductsTable.length
-                      )} of ${filteredProductsTable.length}`}
+                    ? tx('0-0 of 0', '0-இல் 0-0')
+                    : tx(
+                        `${(currentPage - 1) * rowsPerPage + 1}-${Math.min(
+                          currentPage * rowsPerPage,
+                          filteredProductsTable.length
+                        )} of ${filteredProductsTable.length}`,
+                        `${filteredProductsTable.length}-இல் ${(currentPage - 1) * rowsPerPage + 1}-${Math.min(
+                          currentPage * rowsPerPage,
+                          filteredProductsTable.length
+                        )}`
+                      )}
                 </span>
                 <div className="flex items-center gap-1">
                   <button
@@ -694,16 +727,16 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
                 type="button"
                 onClick={() => setViewMode('products')}
                 className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
-                title="Back to Manual Auction Products"
+                title={tx('Back to Manual Auction Products', 'நேரடி ஏலப் பொருட்களுக்குத் திரும்பு')}
               >
                 <ArrowLeft className="w-4 h-4" />
               </button>
               <div>
                 <h2 className="text-base sm:text-lg font-black uppercase text-slate-900 dark:text-white tracking-wide">
-                  MARKET AUCTION
+                  {tx('MARKET AUCTION', 'மண்டி ஏலம்')}
                 </h2>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Conduct auction for registered seller products.
+                  {tx('Conduct auction for registered seller products.', 'பதிவு செய்த விவசாயிகளின் பொருட்களுக்கு ஏலம் நடத்தவும்.')}
                 </p>
               </div>
             </div>
@@ -711,16 +744,16 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
             <div className="flex items-center gap-2.5 flex-wrap">
               {/* Product Filter Dropdown */}
               <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800/80 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700">
-                <span className="text-[10px] font-bold text-slate-400 uppercase">Product:</span>
+                <span className="text-[10px] font-bold text-slate-400 uppercase">{tx('Product', 'பொருள்')}:</span>
                 <select
                   value={selectedProductFilter}
                   onChange={e => setSelectedProductFilter(e.target.value)}
                   className="bg-transparent text-xs font-bold text-slate-800 dark:text-slate-200 focus:outline-hidden cursor-pointer"
                 >
-                  <option value="all">All Products</option>
-                  <option value="Bunch">Bananas (தார்)</option>
-                  <option value="Leaf">Leaves (கட்டு)</option>
-                  <option value="Vegetables">Vegetables / Fruits</option>
+                  <option value="all">{tx('All Products', 'அனைத்து பொருட்கள்')}</option>
+                  <option value="Bunch">{tx('Bananas (Bunch)', 'வாழை (தார்)')}</option>
+                  <option value="Leaf">{tx('Leaves (Bundle)', 'இலை (கட்டு)')}</option>
+                  <option value="Vegetables">{tx('Vegetables / Fruits', 'காய்கறிகள் / பழங்கள்')}</option>
                 </select>
               </div>
 
@@ -737,7 +770,7 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
                 className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black flex items-center gap-1.5 shadow-md shadow-emerald-600/25 transition-all cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>+ Add Buyer</span>
+                <span>{tx('+ Add Buyer', '+ வியாபாரி சேர்')}</span>
               </button>
             </div>
           </div>
@@ -746,7 +779,7 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
             {/* Left Column: Auction Queue (Sellers) - 4 Cols on Desktop */}
             <div className="lg:col-span-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3.5 shadow-xs flex flex-col space-y-3">
-              <h3 className="text-sm font-black text-slate-900 dark:text-white">Auction Queue</h3>
+              <h3 className="text-sm font-black text-slate-900 dark:text-white">{tx('Auction Queue', 'ஏல வரிசை')}</h3>
 
               {/* Tabs: Pending Sellers | Completed Sellers */}
               <div className="flex border-b border-slate-200 dark:border-slate-800 text-xs font-bold">
@@ -759,7 +792,7 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
                       : 'border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
                   }`}
                 >
-                  Pending Sellers ({sellerGroups.filter(g => !g.isCompleted).length})
+                  {tx('Pending Sellers', 'நிலுவை விவசாயிகள்')} ({sellerGroups.filter(g => !g.isCompleted).length})
                 </button>
                 <button
                   type="button"
@@ -770,7 +803,7 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
                       : 'border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
                   }`}
                 >
-                  Completed Sellers ({sellerGroups.filter(g => g.isCompleted).length})
+                  {tx('Completed Sellers', 'முடிந்த விவசாயிகள்')} ({sellerGroups.filter(g => g.isCompleted).length})
                 </button>
               </div>
 
@@ -779,7 +812,7 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
                 <input
                   type="text"
-                  placeholder="Search Seller"
+                  placeholder={tx('Search Seller', 'விவசாயியைத் தேடு')}
                   value={sellerSearch}
                   onChange={e => setSellerSearch(e.target.value)}
                   className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-hidden focus:border-emerald-500 font-medium"
@@ -799,7 +832,9 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
               <div className="space-y-2 overflow-y-auto max-h-[560px] pr-0.5">
                 {filteredSellers.length === 0 ? (
                   <div className="text-center py-12 text-slate-400 text-xs">
-                    No {auctionSellerTab} sellers found.
+                    {auctionSellerTab === 'pending'
+                      ? tx('No pending sellers found.', 'நிலுவையில் உள்ள விவசாயிகள் இல்லை.')
+                      : tx('No completed sellers found.', 'ஏலம் முடிந்த விவசாயிகள் இல்லை.')}
                   </div>
                 ) : (
                   filteredSellers.map(g => {
@@ -826,14 +861,14 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
                       >
                         <div className="flex items-center justify-between text-xs mb-1">
                           <span className="font-black text-slate-900 dark:text-white truncate">
-                            {g.seller.name} <span className="font-normal text-slate-500">({g.seller.village})</span>
+                            {pick(g.seller.name, g.seller.nameTamil)} <span className="font-normal text-slate-500">({g.seller.village})</span>
                           </span>
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300 shrink-0">
                             {completedCount}/{totalCount}
                           </span>
                         </div>
                         <div className="text-[11px] text-slate-400 font-mono">
-                          #{g.seller.code} • {g.seller.name}
+                          #{g.seller.code} • {pick(g.seller.name, g.seller.nameTamil)}
                         </div>
                       </div>
                     );
@@ -849,10 +884,10 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
                   {/* Active Seller Header Card (Matching Image 3) */}
                   <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-xs space-y-1">
                     <div className="text-[11px] font-mono font-bold text-slate-400">
-                      #{activeSellerGroup.seller.code} • {activeSellerGroup.seller.name}
+                      #{activeSellerGroup.seller.code} • {pick(activeSellerGroup.seller.name, activeSellerGroup.seller.nameTamil)}
                     </div>
                     <h3 className="text-lg font-black text-slate-900 dark:text-white">
-                      {activeSellerGroup.seller.name}, {activeSellerGroup.seller.village}
+                      {pick(activeSellerGroup.seller.name, activeSellerGroup.seller.nameTamil)}, {activeSellerGroup.seller.village}
                     </h3>
                     <div className="flex items-center gap-4 text-xs text-slate-500 dark:text-slate-400 pt-1 flex-wrap">
                       <span className="flex items-center gap-1 font-mono">
@@ -871,19 +906,20 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
                   <div className="space-y-3">
                     {activeSellerLots.length === 0 ? (
                       <div className="bg-white dark:bg-slate-900 p-8 rounded-2xl border border-slate-200 dark:border-slate-800 text-center text-slate-400 text-xs">
-                        No lots found for this seller matching the selected product filter.
+                        {tx('No lots found for this seller matching the selected product filter.', 'தேர்ந்தெடுத்த பொருள் வடிகட்டிக்கு ஏற்ப இந்த விவசாயிக்கு லாட்கள் இல்லை.')}
                       </div>
                     ) : (
                       activeSellerLots.map((lot: InwardLot) => {
                         const isExpanded = expandedLotId === lot.id;
                         const activeSubTab = lotSubTab[lot.id] || (lot.availableQuantity > 0 ? 'pending' : 'completed');
                         const { qty, rate, buyerId } = getBiddingValues(lot);
-                        const grossTotal = qty * rate;
+                        const grossTotal = Number(rate) || 0;
+                        const perUnit = qty > 0 ? grossTotal / qty : 0;
                         const selectedBuyer = buyers.find(b => b.id === buyerId) || buyers[0];
 
                         // Completed transactions for this lot
                         const lotTransactions = transactions.filter(
-                          tx => tx.billNumber === lot.lotNumber || tx.sellerId === lot.sellerId
+                          txn => txn.billNumber === lot.lotNumber || txn.sellerId === lot.sellerId
                         );
 
                         return (
@@ -902,10 +938,10 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
                                 </div>
                                 <div>
                                   <div className="font-black text-sm text-slate-900 dark:text-white">
-                                    {lot.productName} - {lot.variety}
+                                    {pick(lot.productName, lot.productNameTamil)}
                                   </div>
                                   <div className="text-[11px] text-slate-400 font-tamil">
-                                    {lot.productNameTamil}
+                                    {pick(lot.variety, lot.varietyTamil)}
                                   </div>
                                 </div>
                               </div>
@@ -913,11 +949,11 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
                               <div className="flex items-center gap-3">
                                 {lot.availableQuantity > 0 ? (
                                   <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300">
-                                    {lot.availableQuantity} remaining
+                                    {tx(`${lot.availableQuantity} remaining`, `${lot.availableQuantity} மீதம்`)}
                                   </span>
                                 ) : (
                                   <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
-                                    Sold Out
+                                    {tx('Sold Out', 'முழுவதும் விற்றது')}
                                   </span>
                                 )}
                                 <span className="text-xs font-mono font-bold text-slate-500">
@@ -945,7 +981,7 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
                                         : 'border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
                                     }`}
                                   >
-                                    Pending ({lot.availableQuantity > 0 ? 1 : 0})
+                                    {tx('Pending', 'நிலுவை')} ({lot.availableQuantity > 0 ? 1 : 0})
                                   </button>
                                   <button
                                     type="button"
@@ -956,33 +992,82 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
                                         : 'border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
                                     }`}
                                   >
-                                    Completed ({lotTransactions.length})
+                                    {tx('Completed', 'முடிந்தவை')} ({lotTransactions.length})
                                   </button>
                                 </div>
+
+                                {/* Inline confirmation for the last sale (replaces the bill popup) */}
+                                {lastSale[lot.id] && (() => {
+                                  const sale = lastSale[lot.id];
+                                  return (
+                                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
+                                      <div className="flex items-center gap-2 min-w-0">
+                                        <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+                                        <span className="truncate">
+                                          <strong>{tx('Bill', 'பில்')} #{sale.billNumber} {tx('saved', 'சேமிக்கப்பட்டது')}</strong>
+                                          {' • '}
+                                          {sale.quantity} {lu(sale.unit)} → {pick(sale.buyerTradeName, buyers.find(b => b.id === sale.buyerId)?.tradeNameTamil)}
+                                          {' • '}
+                                          <strong>₹{sale.grossAmount.toLocaleString('en-IN')}</strong>
+                                          {' • '}
+                                          {lot.availableQuantity > 0
+                                            ? tx(`Balance: ${lot.availableQuantity} ${lu(lot.unit)}`, `மீதம்: ${lot.availableQuantity} ${lu(lot.unit)}`)
+                                            : tx('Lot fully sold', 'லாட் முழுவதும் விற்கப்பட்டது')}
+                                        </span>
+                                      </div>
+                                      <div className="flex items-center gap-1 shrink-0">
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setActiveReceipt(sale);
+                                            setReceiptFormat('pos');
+                                          }}
+                                          className="px-2 py-1 rounded-md border border-emerald-300 bg-white text-[11px] font-bold hover:bg-emerald-100 dark:bg-slate-900 dark:border-emerald-700 cursor-pointer"
+                                        >
+                                          {tx('Print POS', 'POS அச்சு')}
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setActiveReceipt(sale);
+                                            setReceiptFormat('a5');
+                                          }}
+                                          className="px-2 py-1 rounded-md border border-emerald-300 bg-white text-[11px] font-bold hover:bg-emerald-100 dark:bg-slate-900 dark:border-emerald-700 cursor-pointer"
+                                        >
+                                          {tx('Print A5', 'A5 அச்சு')}
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => setLastSale(prev => {
+                                            const next = { ...prev };
+                                            delete next[lot.id];
+                                            return next;
+                                          })}
+                                          className="p-1 rounded-md text-emerald-700 hover:bg-emerald-100 dark:text-emerald-300 cursor-pointer"
+                                          aria-label={tx('Dismiss', 'மூடு')}
+                                        >
+                                          <X className="w-3.5 h-3.5" />
+                                        </button>
+                                      </div>
+                                    </div>
+                                  );
+                                })()}
 
                                 {/* PENDING TAB: Interactive Auction Calling Row (Image 5) */}
                                 {activeSubTab === 'pending' ? (
                                   lot.availableQuantity <= 0 ? (
                                     <div className="py-6 text-center text-slate-400 text-xs">
-                                      All produce in this lot has been successfully sold! Check the "Completed" tab to reprint sale chits.
+                                      {tx('All produce in this lot has been successfully sold! Check the "Completed" tab to reprint sale chits.', 'இந்த லாட்டின் அனைத்து சரக்கும் விற்கப்பட்டது! விற்பனை சீட்டுகளை மீண்டும் அச்சிட "முடிந்தவை" தாவலைப் பார்க்கவும்.')}
                                     </div>
                                   ) : (
-                                    <div
-                                      className="space-y-3"
-                                      onKeyDown={e => {
-                                        if (e.key === 'Enter' && (e.target as HTMLElement).tagName !== 'TEXTAREA') {
-                                          e.preventDefault();
-                                          handleCompleteSaleForLot(lot);
-                                        }
-                                      }}
-                                    >
+                                    <div className="space-y-3">
                                       {/* Form Grid: Qty | Buyer Name | Rate (₹) */}
                                       <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
                                         {/* Qty Input (3 Cols) */}
                                         <div className="md:col-span-3 space-y-1">
                                           <div className="flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-300">
-                                            <span>Qty ({lot.unit})</span>
-                                            <span className="text-[10px] text-emerald-600 font-mono">Max: {lot.availableQuantity}</span>
+                                            <span>{tx('Qty', 'அளவு')} ({lu(lot.unit)})</span>
+                                            <span className="text-[10px] text-emerald-600 font-mono">{tx('Max', 'அதிகபட்சம்')}: {lot.availableQuantity}</span>
                                           </div>
                                           <input
                                             type="number"
@@ -1005,13 +1090,13 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
                                         {/* Buyer Name Select (5 Cols) */}
                                         <div className="md:col-span-5 space-y-1">
                                           <div className="flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-300">
-                                            <span>Buyer Name</span>
+                                            <span>{tx('Buyer Name', 'வியாபாரி பெயர்')}</span>
                                             <button
                                               type="button"
                                               onClick={() => setShowAddBuyerModal(true)}
                                               className="text-[10px] text-emerald-600 font-bold hover:underline cursor-pointer"
                                             >
-                                              + Quick Add
+                                              {tx('+ Quick Add', '+ விரைவு சேர்')}
                                             </button>
                                           </div>
                                           <select
@@ -1029,22 +1114,23 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
                                           >
                                             {buyers.map(b => (
                                               <option key={b.id} value={b.id}>
-                                                [{b.paddleNumber}] {b.tradeName} ({b.name})
+                                                [{b.paddleNumber}] {pick(b.tradeName, b.tradeNameTamil)} ({b.name})
                                               </option>
                                             ))}
                                           </select>
                                         </div>
 
-                                        {/* Rate (₹) Input (4 Cols) */}
+                                        {/* Total Price (₹) Input (4 Cols) */}
                                         <div className="md:col-span-4 space-y-1">
                                           <div className="flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-300">
-                                            <span>Rate (₹ / {lot.unit})</span>
-                                            <span className="text-[10px] text-amber-600 font-mono">Floor Calling</span>
+                                            <span>{tx('Total Price (₹)', 'மொத்த விலை (₹)')}</span>
+                                            <span className="text-[10px] text-amber-600 font-mono">{tx('Floor Calling', 'தள ஏல அழைப்பு')}</span>
                                           </div>
                                           <input
                                             type="number"
                                             min={1}
-                                            value={rate}
+                                            value={rate || ''}
+                                            placeholder={tx('Enter total amount', 'மொத்த தொகையை உள்ளிடவும்')}
                                             onChange={e =>
                                               setBiddingRate(prev => ({ ...prev, [lot.id]: Number(e.target.value) }))
                                             }
@@ -1062,8 +1148,8 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
                                       {/* Quick Increments & Presets Toolbar */}
                                       <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px]">
                                         <div className="flex items-center gap-1">
-                                          <span className="text-slate-400 font-bold uppercase text-[10px]">Calls:</span>
-                                          {[1, 2, 5, 10, 20, 50].map(inc => (
+                                          <span className="text-slate-400 font-bold uppercase text-[10px]">{tx('Calls', 'அழைப்புகள்')}:</span>
+                                          {[10, 50, 100, 500, 1000].map(inc => (
                                             <button
                                               key={inc}
                                               type="button"
@@ -1081,13 +1167,15 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
                                         </div>
 
                                         <div className="flex items-center gap-1 font-mono text-xs">
-                                          <span className="text-slate-400 font-sans text-[11px]">Gross Total:</span>
+                                          <span className="text-slate-400 font-sans text-[11px]">{tx('Gross Total', 'மொத்தத் தொகை')}:</span>
                                           <strong className="text-slate-900 dark:text-white font-black text-base">
                                             ₹{grossTotal.toLocaleString('en-IN')}
                                           </strong>
-                                          <span className="text-[10px] text-slate-400">
-                                            ({qty} × ₹{rate})
-                                          </span>
+                                          {grossTotal > 0 && qty > 0 && (
+                                            <span className="text-[10px] text-slate-400">
+                                              (₹{perUnit.toLocaleString('en-IN', { maximumFractionDigits: 2 })} / {lu(lot.unit)})
+                                            </span>
+                                          )}
                                         </div>
                                       </div>
 
@@ -1098,11 +1186,11 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
                                           onClick={() => {
                                             // Reset inputs
                                             setBiddingQty(prev => ({ ...prev, [lot.id]: lot.availableQuantity }));
-                                            setBiddingRate(prev => ({ ...prev, [lot.id]: 680 }));
+                                            setBiddingRate(prev => ({ ...prev, [lot.id]: 0 }));
                                           }}
                                           className="px-3 py-2 rounded-xl text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 text-xs font-bold cursor-pointer"
                                         >
-                                          Reset
+                                          {tx('Reset', 'மீட்டமை')}
                                         </button>
 
                                         <button
@@ -1111,7 +1199,7 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
                                           className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs flex items-center gap-2 shadow-md shadow-emerald-600/30 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
                                         >
                                           <Gavel className="w-4 h-4" />
-                                          <span>Complete Sale (Enter) • ₹{grossTotal.toLocaleString('en-IN')}</span>
+                                          <span>{tx('Complete Sale (Enter)', 'விற்பனையை முடி (Enter)')} • ₹{grossTotal.toLocaleString('en-IN')}</span>
                                         </button>
                                       </div>
                                     </div>
@@ -1121,35 +1209,35 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
                                   <div className="space-y-2">
                                     {lotTransactions.length === 0 ? (
                                       <div className="text-center py-6 text-slate-400 text-xs">
-                                        No sales completed for this produce yet.
+                                        {tx('No sales completed for this produce yet.', 'இந்தப் பொருளுக்கு இதுவரை விற்பனை எதுவும் முடியவில்லை.')}
                                       </div>
                                     ) : (
-                                      lotTransactions.map(tx => (
+                                      lotTransactions.map(txn => (
                                         <div
-                                          key={tx.id}
+                                          key={txn.id}
                                           className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 flex items-center justify-between text-xs"
                                         >
                                           <div>
                                             <div className="flex items-center gap-2">
                                               <span className="font-mono font-bold text-slate-900 dark:text-white">
-                                                Bill #{tx.billNumber}
+                                                {tx('Bill', 'பில்')} #{txn.billNumber}
                                               </span>
-                                              <span className="text-[10px] text-slate-400 font-mono">{tx.time}</span>
+                                              <span className="text-[10px] text-slate-400 font-mono">{txn.time}</span>
                                             </div>
                                             <div className="text-slate-600 dark:text-slate-400 font-medium mt-0.5">
-                                              Trader: <strong>{tx.buyerTradeName}</strong> ({tx.buyerPaddle}) • {tx.quantity} {tx.unit} @ ₹{tx.ratePerUnit}
+                                              {tx('Trader', 'வியாபாரி')}: <strong>{txn.buyerTradeName}</strong> ({txn.buyerPaddle}) • {txn.quantity} {lu(txn.unit)} • ₹{txn.grossAmount.toLocaleString('en-IN')}
                                             </div>
                                           </div>
 
                                           <div className="flex items-center gap-3">
                                             <div className="text-right font-mono font-black text-emerald-700 dark:text-emerald-400 text-sm">
-                                              ₹{tx.grossAmount.toLocaleString('en-IN')}
+                                              ₹{txn.grossAmount.toLocaleString('en-IN')}
                                             </div>
                                             <div className="flex items-center gap-1">
                                               <button
                                                 type="button"
                                                 onClick={() => {
-                                                  setActiveReceipt(tx);
+                                                  setActiveReceipt(txn);
                                                   setReceiptFormat('pos');
                                                 }}
                                                 className="px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-[10px] font-bold border border-slate-300 dark:border-slate-600 cursor-pointer"
@@ -1159,7 +1247,7 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
                                               <button
                                                 type="button"
                                                 onClick={() => {
-                                                  setActiveReceipt(tx);
+                                                  setActiveReceipt(txn);
                                                   setReceiptFormat('a5');
                                                 }}
                                                 className="px-2 py-1 rounded-md bg-emerald-100 hover:bg-emerald-200 dark:bg-emerald-950 dark:hover:bg-emerald-900 text-emerald-900 dark:text-emerald-300 text-[10px] font-bold border border-emerald-300 dark:border-emerald-800 cursor-pointer"
@@ -1183,7 +1271,7 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
                 </>
               ) : (
                 <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-12 text-center text-slate-400 text-xs">
-                  Select a seller from the left queue to conduct auction.
+                  {tx('Select a seller from the left queue to conduct auction.', 'ஏலம் நடத்த இடது வரிசையிலிருந்து ஒரு விவசாயியைத் தேர்ந்தெடுக்கவும்.')}
                 </div>
               )}
             </div>
@@ -1200,7 +1288,7 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
             <div className="p-4 bg-emerald-700 text-white flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Users className="w-4 h-4" />
-                <h3 className="font-extrabold text-sm">Add New Farmer (Seller)</h3>
+                <h3 className="font-extrabold text-sm">{tx('Add New Farmer', 'புதிய விவசாயி சேர்')}</h3>
               </div>
               <button
                 onClick={() => setShowAddSellerModal(false)}
@@ -1213,12 +1301,12 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
             <form onSubmit={handleSaveSeller} className="p-4 space-y-3 text-xs">
               <div>
                 <label className="block text-slate-600 dark:text-slate-400 font-semibold mb-1">
-                  Farmer Full Name <span className="text-red-500">*</span>
+                  {tx('Farmer Full Name', 'விவசாயி முழுப் பெயர்')} <span className="text-red-500">*</span>
                 </label>
                 <input
                   type="text"
                   required
-                  placeholder="e.g. S. Palanisamy"
+                  placeholder={tx('e.g. S. Palanisamy', 'உ.தா. சு. பழனிசாமி')}
                   value={newSeller.name}
                   onChange={e => setNewSeller({ ...newSeller, name: e.target.value })}
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-hidden focus:border-emerald-600"
@@ -1227,12 +1315,12 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
 
               <div>
                 <label className="block text-slate-600 dark:text-slate-400 font-semibold mb-1">
-                  Village / Town <span className="text-red-500">*</span>
+                  {tx('Village / Town', 'ஊர் / நகரம்')} <span className="text-red-500">*</span>
                 </label>
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Alangulam"
+                  placeholder={tx('e.g. Alangulam', 'உ.தா. ஆலங்குளம்')}
                   value={newSeller.village}
                   onChange={e => setNewSeller({ ...newSeller, village: e.target.value })}
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-hidden focus:border-emerald-600"
@@ -1242,7 +1330,7 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="block text-slate-600 dark:text-slate-400 font-semibold mb-1">
-                    Mobile Number <span className="text-red-500">*</span>
+                    {tx('Mobile Number', 'கைபேசி எண்')} <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="tel"
@@ -1255,7 +1343,7 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-600 dark:text-slate-400 font-semibold mb-1">District</label>
+                  <label className="block text-slate-600 dark:text-slate-400 font-semibold mb-1">{tx('District', 'மாவட்டம்')}</label>
                   <input
                     type="text"
                     value={newSeller.district}
@@ -1271,13 +1359,13 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
                   onClick={() => setShowAddSellerModal(false)}
                   className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-300 font-bold cursor-pointer"
                 >
-                  Cancel
+                  {tx('Cancel', 'ரத்து')}
                 </button>
                 <button
                   type="submit"
                   className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
                 >
-                  Save Seller
+                  {tx('Save Seller', 'விவசாயியைச் சேமி')}
                 </button>
               </div>
             </form>
@@ -1294,7 +1382,7 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
             <div className="p-4 bg-emerald-700 text-white flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Package className="w-4 h-4" />
-                <h3 className="font-extrabold text-sm">Add Inward Produce Lot for Auction</h3>
+                <h3 className="font-extrabold text-sm">{tx('Add Inward Produce Lot for Auction', 'ஏலத்திற்கான வரவு லாட் சேர்')}</h3>
               </div>
               <button
                 onClick={() => setShowAddProductModal(false)}
@@ -1307,7 +1395,7 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
             <form onSubmit={handleSaveProduct} className="p-4 space-y-3 text-xs">
               <div>
                 <label className="block text-slate-600 dark:text-slate-400 font-semibold mb-1">
-                  Select Farmer (Seller) <span className="text-red-500">*</span>
+                  {tx('Select Farmer', 'விவசாயியைத் தேர்ந்தெடு')} <span className="text-red-500">*</span>
                 </label>
                 <select
                   value={newLot.sellerId}
@@ -1316,7 +1404,7 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
                 >
                   {sellers.map(s => (
                     <option key={s.id} value={s.id}>
-                      {s.name} ({s.village}) - {s.code}
+                      {pick(s.name, s.nameTamil)} ({s.village}) - {s.code}
                     </option>
                   ))}
                 </select>
@@ -1324,7 +1412,7 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-slate-600 dark:text-slate-400 font-semibold mb-1">Produce Name</label>
+                  <label className="block text-slate-600 dark:text-slate-400 font-semibold mb-1">{tx('Produce Name', 'பொருள் பெயர்')}</label>
                   <select
                     required
                     value={newLot.productName}
@@ -1342,13 +1430,13 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
                   >
                     {products.map(p => (
                       <option key={p.id} value={p.name}>
-                        {p.name} ({p.variety})
+                        {pick(p.name, p.nameTamil)} ({pick(p.variety, p.varietyTamil)})
                       </option>
                     ))}
                   </select>
                 </div>
                 <div>
-                  <label className="block text-slate-600 dark:text-slate-400 font-semibold mb-1">Variety Code</label>
+                  <label className="block text-slate-600 dark:text-slate-400 font-semibold mb-1">{tx('Variety Code', 'ரகக் குறியீடு')}</label>
                   <input
                     type="text"
                     required
@@ -1361,7 +1449,7 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
 
               <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label className="block text-slate-600 dark:text-slate-400 font-semibold mb-1">Quantity</label>
+                  <label className="block text-slate-600 dark:text-slate-400 font-semibold mb-1">{tx('Quantity', 'அளவு')}</label>
                   <input
                     type="number"
                     min={1}
@@ -1372,21 +1460,21 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-600 dark:text-slate-400 font-semibold mb-1">Unit</label>
+                  <label className="block text-slate-600 dark:text-slate-400 font-semibold mb-1">{tx('Unit', 'அலகு')}</label>
                   <select
                     value={newLot.unit}
                     onChange={e => setNewLot({ ...newLot, unit: e.target.value as any })}
                     className="w-full px-2 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-medium focus:outline-hidden focus:border-emerald-600 cursor-pointer"
                   >
-                    <option value="Bunch (தார்)">Bunch (தார்)</option>
-                    <option value="Bundle (கட்டு)">Bundle (கட்டு)</option>
-                    <option value="Crate (கூடை)">Crate (கூடை)</option>
-                    <option value="Bag (மூட்டை)">Bag (மூட்டை)</option>
-                    <option value="Kg">Kg</option>
+                    <option value="Bunch (தார்)">{lu('Bunch (தார்)')}</option>
+                    <option value="Bundle (கட்டு)">{lu('Bundle (கட்டு)')}</option>
+                    <option value="Crate (கூடை)">{lu('Crate (கூடை)')}</option>
+                    <option value="Bag (மூட்டை)">{lu('Bag (மூட்டை)')}</option>
+                    <option value="Kg">{tx('Kg', 'கிலோ')}</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block text-slate-600 dark:text-slate-400 font-semibold mb-1">Shed Platform</label>
+                  <label className="block text-slate-600 dark:text-slate-400 font-semibold mb-1">{tx('Shed Platform', 'கொட்டகை இடம்')}</label>
                   <input
                     type="text"
                     value={newLot.shedLocation}
@@ -1402,13 +1490,13 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
                   onClick={() => setShowAddProductModal(false)}
                   className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-300 font-bold cursor-pointer"
                 >
-                  Cancel
+                  {tx('Cancel', 'ரத்து')}
                 </button>
                 <button
                   type="submit"
                   className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
                 >
-                  Inward Product
+                  {tx('Inward Product', 'பொருளை வரவு வை')}
                 </button>
               </div>
             </form>
@@ -1425,7 +1513,7 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
             <div className="p-4 bg-emerald-700 text-white flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Building2 className="w-4 h-4" />
-                <h3 className="font-extrabold text-sm">Quick Add Buyer</h3>
+                <h3 className="font-extrabold text-sm">{tx('Quick Add Buyer', 'விரைவு வியாபாரி சேர்ப்பு')}</h3>
               </div>
               <button
                 onClick={() => setShowAddBuyerModal(false)}
@@ -1438,12 +1526,12 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
             <form onSubmit={handleSaveBuyer} className="p-4 space-y-3 text-xs">
               <div>
                 <label className="block text-slate-600 dark:text-slate-400 font-semibold mb-1">
-                  Trader Shop Name <span className="text-red-500">*</span>
+                  {tx('Trader Shop Name', 'வியாபாரி கடை பெயர்')} <span className="text-red-500">*</span>
                 </label>
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Nellai Leaves & Fruits Agency"
+                  placeholder={tx('e.g. Nellai Leaves & Fruits Agency', 'உ.தா. நெல்லை இலை & பழ ஏஜென்சி')}
                   value={newBuyer.tradeName}
                   onChange={e => setNewBuyer({ ...newBuyer, tradeName: e.target.value })}
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-hidden focus:border-emerald-600"
@@ -1451,10 +1539,10 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
               </div>
 
               <div>
-                <label className="block text-slate-600 dark:text-slate-400 font-semibold mb-1">Contact Person Name</label>
+                <label className="block text-slate-600 dark:text-slate-400 font-semibold mb-1">{tx('Contact Person Name', 'தொடர்பு நபர் பெயர்')}</label>
                 <input
                   type="text"
-                  placeholder="e.g. K. Krishnan"
+                  placeholder={tx('e.g. K. Krishnan', 'உ.தா. க. கிருஷ்ணன்')}
                   value={newBuyer.name}
                   onChange={e => setNewBuyer({ ...newBuyer, name: e.target.value })}
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-hidden focus:border-emerald-600"
@@ -1464,7 +1552,7 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="block text-slate-600 dark:text-slate-400 font-semibold mb-1">
-                    Mobile Phone <span className="text-red-500">*</span>
+                    {tx('Mobile Phone', 'கைபேசி')} <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="tel"
@@ -1477,7 +1565,7 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-600 dark:text-slate-400 font-semibold mb-1">Floor Paddle #</label>
+                  <label className="block text-slate-600 dark:text-slate-400 font-semibold mb-1">{tx('Floor Paddle #', 'ஏல எண் #')}</label>
                   <input
                     type="text"
                     required
@@ -1494,13 +1582,13 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
                   onClick={() => setShowAddBuyerModal(false)}
                   className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-300 font-bold cursor-pointer"
                 >
-                  Cancel
+                  {tx('Cancel', 'ரத்து')}
                 </button>
                 <button
                   type="submit"
                   className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
                 >
-                  Register Buyer
+                  {tx('Register Buyer', 'வியாபாரியைப் பதிவு செய்')}
                 </button>
               </div>
             </form>

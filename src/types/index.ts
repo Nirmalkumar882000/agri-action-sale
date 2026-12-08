@@ -42,6 +42,7 @@ export interface Buyer {
   tradeName: string; // e.g. "Sri Murugan Banana Traders"
   tradeNameTamil?: string;
   mobile: string;
+  village?: string; // Village / Town
   gstin: string;
   licenseNo: string;
   city: string;
@@ -304,6 +305,8 @@ export interface NotificationItem {
   id: string;
   title: string;
   message: string;
+  titleTa?: string;
+  messageTa?: string;
   type: 'info' | 'success' | 'warning' | 'error';
   timestamp: string;
   read: boolean;

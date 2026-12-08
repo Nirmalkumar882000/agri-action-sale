@@ -41,17 +41,30 @@ const COMMODITY_CATEGORIES: CommodityCategory[] = [
   'General (பொதுவானவை)',
 ];
 
-const ITEM_TYPES: { type: ProductItemType; label: string; defaultUnit: ProductUnit }[] = [
-  { type: 'Bunch', label: 'Bunch (தார் - Banana, Palm)', defaultUnit: 'Bunch (தார்)' },
-  { type: 'Bundle', label: 'Bundle (கட்டு - Leaves, Greens, Sugarcane)', defaultUnit: 'Bundle (கட்டு)' },
-  { type: 'Bag', label: 'Bag / மூட்டை (Onion, Potato, Grains, Coconut)', defaultUnit: 'Bag (மூட்டை)' },
-  { type: 'Crate', label: 'Crate / கூடை (Tomato, Vegetables, Mango)', defaultUnit: 'Crate (கூடை)' },
-  { type: 'Box', label: 'Box / பெட்டி (Apples, Export Quality Produce)', defaultUnit: 'Box (பெட்டி)' },
-  { type: 'Basket', label: 'Basket / கூடை (Flowers, Small Fruits)', defaultUnit: 'Basket (கூடை)' },
-  { type: 'Piece', label: 'Piece / எண்ணிக்கை (Coconut, Watermelon)', defaultUnit: 'Piece (எண்ணிக்கை)' },
-  { type: 'Kg', label: 'Kg / கிலோ (Spices, Loose Produce)', defaultUnit: 'Kg (கிலோ)' },
-  { type: 'Loose / Bulk', label: 'Loose / மொத்த எடை (Grains, Pulses)', defaultUnit: 'Quintal (குவின்டால்)' },
+const ITEM_TYPES: { type: ProductItemType; label: { en: string; ta: string }; defaultUnit: ProductUnit }[] = [
+  { type: 'Bunch', label: { en: 'Bunch (Banana, Palm)', ta: 'தார் (வாழை, பனை)' }, defaultUnit: 'Bunch (தார்)' },
+  { type: 'Bundle', label: { en: 'Bundle (Leaves, Greens, Sugarcane)', ta: 'கட்டு (இலை, கீரை, கரும்பு)' }, defaultUnit: 'Bundle (கட்டு)' },
+  { type: 'Bag', label: { en: 'Bag (Onion, Potato, Grains, Coconut)', ta: 'மூட்டை (வெங்காயம், உருளைக்கிழங்கு, தானியம், தேங்காய்)' }, defaultUnit: 'Bag (மூட்டை)' },
+  { type: 'Crate', label: { en: 'Crate (Tomato, Vegetables, Mango)', ta: 'கூடை (தக்காளி, காய்கறி, மாம்பழம்)' }, defaultUnit: 'Crate (கூடை)' },
+  { type: 'Box', label: { en: 'Box (Apples, Export Quality Produce)', ta: 'பெட்டி (ஆப்பிள், ஏற்றுமதி தர விளைபொருள்)' }, defaultUnit: 'Box (பெட்டி)' },
+  { type: 'Basket', label: { en: 'Basket (Flowers, Small Fruits)', ta: 'கூடை (பூக்கள், சிறு பழங்கள்)' }, defaultUnit: 'Basket (கூடை)' },
+  { type: 'Piece', label: { en: 'Piece (Coconut, Watermelon)', ta: 'எண்ணிக்கை (தேங்காய், தர்பூசணி)' }, defaultUnit: 'Piece (எண்ணிக்கை)' },
+  { type: 'Kg', label: { en: 'Kg (Spices, Loose Produce)', ta: 'கிலோ (நறுமணப் பொருட்கள், உதிரி விளைபொருள்)' }, defaultUnit: 'Kg (கிலோ)' },
+  { type: 'Loose / Bulk', label: { en: 'Loose / Bulk (Grains, Pulses)', ta: 'மொத்த எடை (தானியங்கள், பருப்பு வகைகள்)' }, defaultUnit: 'Quintal (குவின்டால்)' },
 ];
+
+const ITEM_TYPE_NAMES: Record<string, { en: string; ta: string }> = {
+  Bunch: { en: 'Bunch', ta: 'தார்' },
+  Bundle: { en: 'Bundle', ta: 'கட்டு' },
+  Leaf: { en: 'Leaf', ta: 'இலை' },
+  Bag: { en: 'Bag', ta: 'மூட்டை' },
+  Crate: { en: 'Crate', ta: 'கூடை' },
+  Box: { en: 'Box', ta: 'பெட்டி' },
+  Basket: { en: 'Basket', ta: 'கூடை' },
+  Piece: { en: 'Piece', ta: 'எண்ணிக்கை' },
+  Kg: { en: 'Kg', ta: 'கிலோ' },
+  'Loose / Bulk': { en: 'Loose / Bulk', ta: 'மொத்த எடை' },
+};
 
 const PRESET_COMMODITY_TEMPLATES: Partial<Product>[] = [
   {
@@ -139,6 +152,9 @@ const PRESET_COMMODITY_TEMPLATES: Partial<Product>[] = [
 export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
   const {
     t,
+    tx,
+    pick,
+    lu,
     language,
     profile,
     products,
@@ -217,6 +233,14 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
 
   const selectedInwardProduct = products.find(p => p.id === inwardForm.productId) || products[0];
 
+  const itemTypeLabel = (type: string | undefined): string => {
+    if (!type) return '';
+    const entry = ITEM_TYPE_NAMES[type];
+    return entry ? tx(entry.en, entry.ta) : lu(type);
+  };
+  const sellerDisplayName = (sellerId: string, fallback: string): string =>
+    pick(fallback, sellers.find(s => s.id === sellerId)?.nameTamil);
+
   const filteredProducts = products.filter(p => {
     const q = searchQuery.toLowerCase();
     const matchQuery =
@@ -257,7 +281,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
   const handleCreateProduct = (e: React.FormEvent) => {
     e.preventDefault();
     if (!productForm.name || !productForm.variety) {
-      alert('Please enter commodity name and variety code');
+      alert(tx('Please enter commodity name and variety code', 'விளைபொருள் பெயர் மற்றும் ரக குறியீட்டை உள்ளிடவும்'));
       return;
     }
 
@@ -302,7 +326,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
     const prod = products.find(p => p.id === inwardForm.productId);
 
     if (!seller || !prod) {
-      alert('Please select farmer and commodity variety');
+      alert(tx('Please select farmer and commodity variety', 'விவசாயி மற்றும் விளைபொருள் ரகத்தைத் தேர்ந்தெடுக்கவும்'));
       return;
     }
 
@@ -329,14 +353,22 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
     });
 
     setShowInwardLotModal(false);
-    if (onNavigate && confirm(`Produce Lot for ${prod.name} (${inwardForm.quantity} ${prod.unit}) successfully recorded! Do you want to launch the Live Floor Auction Desk to call bids for this lot now?`)) {
+    if (
+      onNavigate &&
+      confirm(
+        tx(
+          `Produce Lot for ${prod.name} (${inwardForm.quantity} ${lu(prod.unit)}) successfully recorded! Do you want to launch the Live Floor Auction Desk to call bids for this lot now?`,
+          `${pick(prod.name, prod.nameTamil)} (${inwardForm.quantity} ${lu(prod.unit)}) வரத்து லாட் வெற்றிகரமாகப் பதிவு செய்யப்பட்டது! இந்த லாட்டிற்கு இப்போதே நேரடி ஏல மேசையைத் தொடங்க வேண்டுமா?`
+        )
+      )
+    ) {
       onNavigate('/offline/live');
     }
   };
 
   const handleLoadTemplate = (tpl: Partial<Product>) => {
     if (products.some(p => p.variety === tpl.variety)) {
-      alert(`Variety ${tpl.variety} already exists in catalog.`);
+      alert(tx(`Variety ${tpl.variety} already exists in catalog.`, `${tpl.variety} ரகம் ஏற்கனவே பட்டியலில் உள்ளது.`));
       return;
     }
     addProduct({
@@ -355,7 +387,11 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
       marketFeePercent: 1.0,
       gstPercent: 0,
     });
-    addNotification('Commodity Added', `Added ${tpl.name} (${tpl.variety}) to catalog.`, 'success');
+    addNotification(
+      tx('Commodity Added', 'விளைபொருள் சேர்க்கப்பட்டது'),
+      tx(`Added ${tpl.name} (${tpl.variety}) to catalog.`, `${pick(tpl.name, tpl.nameTamil)} (${tpl.variety}) பட்டியலில் சேர்க்கப்பட்டது.`),
+      'success'
+    );
   };
 
   return (
@@ -365,16 +401,17 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
         <div>
           <div className="flex items-center gap-2">
             <span className="px-2 py-0.5 rounded-sm bg-emerald-100 dark:bg-emerald-950/80 text-emerald-900 dark:text-emerald-300 text-[10px] font-black uppercase">
-              Multi-Commodity Mandi Catalog
+              {tx('Multi-Commodity Mandi Catalog', 'பல்வகை விளைபொருள் மண்டி பட்டியல்')}
             </span>
             <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">
-              {language === 'ta' ? 'விளைபொருட்கள் & ரகங்கள் மேலாண்மை' : 'Commodities & Products Master'}
+              {tx('Commodities & Products Master', 'விளைபொருட்கள் & ரகங்கள் மேலாண்மை')}
             </h2>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            {language === 'ta'
-              ? 'அனைத்து விவசாய விளைபொருட்கள் (வாழை, தக்காளி, வெங்காயம், மாம்பழம், தேங்காய், தானியங்கள்), அளவு அலகுகள் மற்றும் குறைந்தபட்ச விலை நிர்ணயம்.'
-              : 'Configure produce varieties, packaging units, benchmark floor rates, and statutory mandi fees for any agricultural commodity.'}
+            {tx(
+              'Configure produce varieties, packaging units, benchmark floor rates, and statutory mandi fees for any agricultural commodity.',
+              'அனைத்து விவசாய விளைபொருட்கள் (வாழை, தக்காளி, வெங்காயம், மாம்பழம், தேங்காய், தானியங்கள்), அளவு அலகுகள் மற்றும் குறைந்தபட்ச விலை நிர்ணயம்.'
+            )}
           </p>
         </div>
 
@@ -384,7 +421,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
             className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition-all shadow-md shadow-emerald-700/20 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            <span>{language === 'ta' ? '+ புதிய விளைபொருள்' : '+ Add Commodity'}</span>
+            <span>{tx('+ Add Commodity', '+ புதிய விளைபொருள்')}</span>
           </button>
         </div>
       </div>
@@ -401,7 +438,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                   : 'text-muted-foreground hover:text-foreground'
               }`}
             >
-              <span>{language === 'ta' ? 'விளைபொருட்கள் பட்டியல்' : 'Commodity Catalog'}</span>
+              <span>{tx('Commodity Catalog', 'விளைபொருட்கள் பட்டியல்')}</span>
               <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono ${
                 activeTab === 'varieties' ? 'bg-primary/15 text-primary' : 'bg-background text-muted-foreground'
               }`}>
@@ -416,7 +453,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                   : 'text-muted-foreground hover:text-foreground'
               }`}
             >
-              <span>{language === 'ta' ? 'வகைகள் (Categories)' : 'Categories'}</span>
+              <span>{tx('Categories', 'வகைகள்')}</span>
               <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono ${
                 activeTab === 'categories' ? 'bg-primary/15 text-primary' : 'bg-background text-muted-foreground'
               }`}>
@@ -430,7 +467,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
             <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              placeholder="Search commodity, variety, code..."
+              placeholder={tx('Search commodity, variety, code...', 'விளைபொருள், ரகம், குறியீடு தேடுக...')}
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
               className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-input text-xs focus:outline-hidden focus:border-primary bg-background text-foreground"
@@ -444,14 +481,14 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
           <div>
             {/* Filter Chips */}
             <div className="p-3 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 flex items-center gap-2 overflow-x-auto text-xs">
-              <span className="font-bold text-slate-500 dark:text-slate-400 shrink-0">Filter:</span>
+              <span className="font-bold text-slate-500 dark:text-slate-400 shrink-0">{tx('Filter:', 'வடிகட்டி:')}</span>
               {[
-                { id: 'All', label: 'All Commodities (அனைத்தும்)' },
-                { id: 'Bunch', label: 'Bananas (வாழைக்காய்)' },
-                { id: 'Leaf', label: 'Leaves (இலைகள்)' },
-                { id: 'Vegetables', label: 'Vegetables (காய்கறிகள்)' },
-                { id: 'Fruits', label: 'Fruits (பழங்கள்)' },
-                { id: 'BagCrate', label: 'Bags & Crates (மூட்டை / கூடை)' },
+                { id: 'All', label: tx('All Commodities', 'அனைத்தும்') },
+                { id: 'Bunch', label: tx('Bananas', 'வாழைக்காய்') },
+                { id: 'Leaf', label: tx('Leaves', 'இலைகள்') },
+                { id: 'Vegetables', label: tx('Vegetables', 'காய்கறிகள்') },
+                { id: 'Fruits', label: tx('Fruits', 'பழங்கள்') },
+                { id: 'BagCrate', label: tx('Bags & Crates', 'மூட்டை / கூடை') },
               ].map(f => (
                 <button
                   key={f.id}
@@ -472,11 +509,11 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                 <thead className="bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-bold">
                   <tr>
                     <th className="py-3 px-4">{t('commodity')}</th>
-                    <th className="py-3 px-4">வகை (Variety)</th>
-                    <th className="py-3 px-4">பிரிவு (Packaging / Type)</th>
+                    <th className="py-3 px-4">{tx('Variety', 'ரகம்')}</th>
+                    <th className="py-3 px-4">{tx('Packaging / Type', 'பொதி வகை')}</th>
                     <th className="py-3 px-4">{t('unit')}</th>
-                    <th className="py-3 px-4 text-right text-emerald-800 dark:text-emerald-400">அடிப்படை விலை (Benchmark)</th>
-                    <th className="py-3 px-4 text-center">Actions</th>
+                    <th className="py-3 px-4 text-right text-emerald-800 dark:text-emerald-400">{tx('Benchmark Rate', 'அடிப்படை விலை')}</th>
+                    <th className="py-3 px-4 text-center">{tx('Actions', 'செயல்கள்')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-900 dark:text-slate-100">
@@ -486,16 +523,15 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                     return (
                       <tr key={p.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
                         <td className="py-3 px-4">
-                          <div className="font-bold">{p.name}</div>
-                          <div className="text-[10px] text-slate-500 dark:text-slate-400 font-tamil">{p.nameTamil}</div>
+                          <div className="font-bold">{pick(p.name, p.nameTamil)}</div>
                           {p.category && (
                             <span className="inline-block mt-0.5 px-1.5 py-0.2 rounded-xs text-[9px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
-                              {p.category}
+                              {lu(p.category)}
                             </span>
                           )}
                         </td>
                         <td className="py-3 px-4 font-mono font-bold uppercase">
-                          {p.variety}
+                          {pick(p.variety, p.varietyTamil)}
                         </td>
                         <td className="py-3 px-4">
                           <span
@@ -509,11 +545,11 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                                 : 'bg-amber-100 dark:bg-amber-950 text-amber-900 dark:text-amber-300'
                             }`}
                           >
-                            {p.itemType}
+                            {itemTypeLabel(p.itemType)}
                           </span>
                         </td>
                         <td className="py-3 px-4 font-medium text-slate-700 dark:text-slate-300 font-tamil">
-                          {p.unit}
+                          {lu(p.unit)}
                         </td>
                         <td className="py-3 px-4 text-right font-mono font-black text-emerald-800 dark:text-emerald-400 text-sm">
                           {isEditing ? (
@@ -541,14 +577,14 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                                   setEditingProduct(null);
                                 }}
                                 className="p-1 rounded-md bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer"
-                                title="Save"
+                                title={tx('Save', 'சேமி')}
                               >
                                 <Check className="w-3.5 h-3.5" />
                               </button>
                               <button
                                 onClick={() => setEditingProduct(null)}
                                 className="p-1 rounded-md bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 cursor-pointer"
-                                title="Cancel"
+                                title={tx('Cancel', 'ரத்து')}
                               >
                                 <X className="w-3.5 h-3.5" />
                               </button>
@@ -558,19 +594,19 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                               <button
                                 onClick={() => setEditingProduct(p)}
                                 className="p-1.5 rounded-md text-slate-600 dark:text-slate-400 hover:text-emerald-700 dark:hover:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-slate-800 cursor-pointer"
-                                title="Edit Rate"
+                                title={tx('Edit Rate', 'விலையைத் திருத்து')}
                               >
                                 <Edit2 className="w-3.5 h-3.5" />
                               </button>
                               {products.length > 1 && (
                                 <button
                                   onClick={() => {
-                                    if (confirm(`Remove commodity ${p.name} (${p.variety})?`)) {
+                                    if (confirm(tx(`Remove commodity ${p.name} (${p.variety})?`, `${pick(p.name, p.nameTamil)} (${p.variety}) விளைபொருளை நீக்கவா?`))) {
                                       deleteProduct(p.id);
                                     }
                                   }}
                                   className="p-1.5 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer"
-                                  title="Delete Commodity"
+                                  title={tx('Delete Commodity', 'விளைபொருளை நீக்கு')}
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </button>
@@ -593,7 +629,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
             {/* Status Filter Sub-Bar (All, Available, Sold) */}
             <div className="p-3 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between flex-wrap gap-2 text-xs">
               <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none">
-                <span className="font-bold text-slate-500 dark:text-slate-400 shrink-0 mr-1">Status:</span>
+                <span className="font-bold text-slate-500 dark:text-slate-400 shrink-0 mr-1">{tx('Status:', 'நிலை:')}</span>
                 <button
                   type="button"
                   onClick={() => setLotStatusFilter('all')}
@@ -603,7 +639,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                       : 'bg-white dark:bg-slate-850 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100'
                   }`}
                 >
-                  <span>All Lots</span>
+                  <span>{tx('All Lots', 'அனைத்து லாட்கள்')}</span>
                   <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200 font-mono">
                     {lots.length}
                   </span>
@@ -619,7 +655,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                   }`}
                 >
                   <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-                  <span>Available / இருப்பு</span>
+                  <span>{tx('Available', 'இருப்பு')}</span>
                   <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-emerald-100 dark:bg-emerald-950 text-emerald-900 dark:text-emerald-200 font-mono font-bold">
                     {availableLotsCount}
                   </span>
@@ -635,7 +671,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                   }`}
                 >
                   <span className="w-2 h-2 rounded-full bg-amber-500"></span>
-                  <span>Sold Lots (விற்கப்பட்டவை)</span>
+                  <span>{tx('Sold Lots', 'விற்கப்பட்டவை')}</span>
                   <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-amber-100 dark:bg-amber-950 text-amber-950 dark:text-amber-200 font-mono font-bold">
                     {soldLotsCount}
                   </span>
@@ -649,7 +685,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition-all shadow-xs cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>+ Inward Produce</span>
+                <span>{tx('+ Inward Produce', '+ வரத்து பதிவு')}</span>
               </button>
             </div>
 
@@ -659,10 +695,10 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                   <span className="text-3xl block">📦</span>
                   <p className="text-xs font-bold text-slate-700 dark:text-slate-300">
                     {lotStatusFilter === 'sold'
-                      ? 'No sold lots found.'
+                      ? tx('No sold lots found.', 'விற்கப்பட்ட லாட்கள் எதுவும் இல்லை.')
                       : lotStatusFilter === 'available'
-                      ? 'No available lots remaining on the floor.'
-                      : 'No produce lots found.'}
+                      ? tx('No available lots remaining on the floor.', 'ஏலத் தளத்தில் இருப்பு லாட்கள் எதுவும் இல்லை.')
+                      : tx('No produce lots found.', 'விளைபொருள் லாட்கள் எதுவும் இல்லை.')}
                   </p>
                   <button
                     type="button"
@@ -672,7 +708,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                     }}
                     className="text-xs font-bold text-emerald-600 hover:underline cursor-pointer"
                   >
-                    View All Lots
+                    {tx('View All Lots', 'அனைத்து லாட்களையும் காண்க')}
                   </button>
                 </div>
               ) : (
@@ -680,7 +716,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                   {filteredLots.map(lot => {
                     const isAvailable = lot.availableQuantity > 0 && lot.status !== 'Sold';
                     // Find matching completed auction transaction for this lot
-                    const tx = transactions.find(t => t.lotId === lot.id || t.billNumber === lot.lotNumber);
+                    const lotTx = transactions.find(t => t.lotId === lot.id || t.billNumber === lot.lotNumber);
 
                     return (
                       <div
@@ -696,11 +732,11 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                           <div className="flex items-center justify-between text-xs mb-2">
                             <div className="flex items-center gap-1.5">
                               <span className="font-mono font-bold bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-sm">
-                                Lot #{lot.lotNumber}
+                                {tx('Lot', 'லாட்')} #{lot.lotNumber}
                               </span>
-                              {tx && (
+                              {lotTx && (
                                 <span className="font-mono text-[10px] bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 px-1.5 py-0.5 rounded-xs">
-                                  Bill #{tx.billNumber}
+                                  {tx('Bill', 'பில்')} #{lotTx.billNumber}
                                 </span>
                               )}
                             </div>
@@ -711,28 +747,28 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                                   : 'bg-amber-500 text-slate-950 shadow-2xs'
                               }`}
                             >
-                              {isAvailable ? 'Available' : 'Sold / விற்கப்பட்டது'}
+                              {isAvailable ? tx('Available', 'இருப்பு') : tx('Sold', 'விற்கப்பட்டது')}
                             </span>
                           </div>
 
                           {/* Produce Info */}
                           <div className="space-y-1">
-                            <div className="font-black text-sm text-slate-900 dark:text-white">{lot.productName}</div>
+                            <div className="font-black text-sm text-slate-900 dark:text-white">{pick(lot.productName, lot.productNameTamil)}</div>
                             <div className="text-xs text-slate-500 dark:text-slate-400 font-tamil">
-                              {lot.productNameTamil} • <span className="font-mono font-bold uppercase">{lot.variety}</span>
+                              <span className="font-mono font-bold uppercase">{pick(lot.variety, lot.varietyTamil)}</span>
                             </div>
                             <div className="text-xs text-slate-600 dark:text-slate-300 pt-0.5">
-                              Farmer: <strong>{lot.sellerName}</strong> ({lot.sellerVillage})
+                              {tx('Farmer', 'விவசாயி')}: <strong>{sellerDisplayName(lot.sellerId, lot.sellerName)}</strong> ({lot.sellerVillage})
                             </div>
                           </div>
 
                           {/* Volume & Shed Line */}
                           <div className="mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs font-mono">
                             <span className="text-slate-500 dark:text-slate-400">
-                              {isAvailable ? 'Available:' : 'Sold Volume:'}
+                              {isAvailable ? tx('Available:', 'இருப்பு:') : tx('Sold Volume:', 'விற்ற அளவு:')}
                             </span>
                             <span className={`font-black text-sm ${isAvailable ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-800 dark:text-slate-200'}`}>
-                              {isAvailable ? `${lot.availableQuantity} / ${lot.initialQuantity}` : `${lot.initialQuantity}`} {lot.unit}
+                              {isAvailable ? `${lot.availableQuantity} / ${lot.initialQuantity}` : `${lot.initialQuantity}`} {lu(lot.unit)}
                             </span>
                           </div>
 
@@ -741,72 +777,72 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                             <div className="mt-2.5 p-2.5 rounded-lg bg-amber-50/70 dark:bg-slate-800/80 border border-amber-200/80 dark:border-amber-900/50 space-y-1.5 text-xs">
                               <div className="flex items-center justify-between">
                                 <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase">
-                                  Winning Trader (Buyer):
+                                  {tx('Winning Trader (Buyer):', 'ஏலம் எடுத்த வியாபாரி:')}
                                 </span>
                                 <span className="font-mono text-[10px] font-black px-1.5 py-0.2 rounded-xs bg-amber-200 dark:bg-amber-900/80 text-amber-950 dark:text-amber-200">
-                                  {tx ? tx.buyerPaddle : 'Paddle'}
+                                  {lotTx ? lotTx.buyerPaddle : tx('Paddle', 'பேடில்')}
                                 </span>
                               </div>
 
                               <div className="font-extrabold text-slate-900 dark:text-white truncate">
-                                {tx ? tx.buyerTradeName : 'Buyer'}
+                                {lotTx ? lotTx.buyerTradeName : tx('Buyer', 'வியாபாரி')}
                               </div>
 
                               <div className="grid grid-cols-2 gap-1.5 pt-1 border-t border-amber-200/60 dark:border-slate-700/60 text-[11px] font-mono">
                                 <div>
-                                  <span className="text-[10px] text-slate-400 block">Sold Rate:</span>
+                                  <span className="text-[10px] text-slate-400 block">{tx('Sold Rate:', 'விற்ற விலை:')}</span>
                                   <span className="font-black text-emerald-700 dark:text-emerald-400">
-                                    {tx ? `₹${tx.ratePerUnit}/${lot.unit.split(' ')[0]}` : 'Floor Price'}
+                                    {lotTx ? `₹${lotTx.ratePerUnit}/${lu(lot.unit)}` : tx('Floor Price', 'அடிப்படை விலை')}
                                   </span>
                                 </div>
                                 <div className="text-right">
-                                  <span className="text-[10px] text-slate-400 block">Gross Sale:</span>
+                                  <span className="text-[10px] text-slate-400 block">{tx('Gross Sale:', 'மொத்த விற்பனை:')}</span>
                                   <span className="font-black text-slate-900 dark:text-white">
-                                    {tx ? `₹${tx.grossAmount.toLocaleString('en-IN')}` : '₹0'}
+                                    {lotTx ? `₹${lotTx.grossAmount.toLocaleString('en-IN')}` : '₹0'}
                                   </span>
                                 </div>
                               </div>
 
-                              {tx && (
+                              {lotTx && (
                                 <div className="flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400 pt-0.5">
-                                  <span>Chit #{tx.chitNumber}</span>
-                                  <span>{tx.time} ({tx.date})</span>
+                                  <span>{tx('Chit', 'சீட்டு')} #{lotTx.chitNumber}</span>
+                                  <span>{lotTx.time} ({lotTx.date})</span>
                                 </div>
                               )}
 
                               {/* Sold Action Buttons: Dual Chit Print & Details */}
                               <div className="flex items-center gap-1.5 pt-2 border-t border-amber-200/60 dark:border-slate-700/60">
-                                {tx ? (
+                                {lotTx ? (
                                   <>
                                     <button
                                       type="button"
                                       onClick={() => {
-                                        setActiveReceipt(tx);
+                                        setActiveReceipt(lotTx);
                                         setReceiptFormat('pos');
                                       }}
                                       className="flex-1 py-1 rounded-md bg-white dark:bg-slate-700 hover:bg-slate-100 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-200 text-[10px] font-bold border border-slate-300 dark:border-slate-600 flex items-center justify-center gap-1 cursor-pointer"
-                                      title="Print 80mm Thermal POS Receipt"
+                                      title={tx('Print 80mm Thermal POS Receipt', '80mm POS ரசீது அச்சிடு')}
                                     >
                                       <Printer className="w-3 h-3 text-slate-600 dark:text-slate-300" />
-                                      <span>POS Chit</span>
+                                      <span>{tx('POS Chit', 'POS சீட்டு')}</span>
                                     </button>
                                     <button
                                       type="button"
                                       onClick={() => {
-                                        setActiveReceipt(tx);
+                                        setActiveReceipt(lotTx);
                                         setReceiptFormat('a5');
                                       }}
                                       className="flex-1 py-1 rounded-md bg-emerald-100 dark:bg-emerald-950 hover:bg-emerald-200 dark:hover:bg-emerald-900 text-emerald-900 dark:text-emerald-300 text-[10px] font-bold border border-emerald-300 dark:border-emerald-800 flex items-center justify-center gap-1 cursor-pointer"
-                                      title="Print KVS A5 Sheet Bill"
+                                      title={tx('Print KVS A5 Sheet Bill', 'KVS A5 தாள் பில் அச்சிடு')}
                                     >
                                       <Printer className="w-3 h-3 text-emerald-700 dark:text-emerald-400" />
-                                      <span>A5 Sheet</span>
+                                      <span>{tx('A5 Sheet', 'A5 தாள்')}</span>
                                     </button>
                                     <button
                                       type="button"
-                                      onClick={() => setSelectedSoldLot({ lot, tx })}
+                                      onClick={() => setSelectedSoldLot({ lot, tx: lotTx })}
                                       className="p-1 rounded-md bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 text-slate-700 dark:text-slate-200 cursor-pointer"
-                                      title="View Individual Sold Audit & Breakdown"
+                                      title={tx('View Individual Sold Audit & Breakdown', 'விற்பனை தணிக்கை & விவரங்களைக் காண்க')}
                                     >
                                       <Eye className="w-3.5 h-3.5" />
                                     </button>
@@ -817,7 +853,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                                     onClick={() => setSelectedSoldLot({ lot })}
                                     className="w-full py-1 rounded-md bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[10px] font-bold cursor-pointer"
                                   >
-                                    View Lot Details
+                                    {tx('View Lot Details', 'லாட் விவரங்களைக் காண்க')}
                                   </button>
                                 )}
                               </div>
@@ -833,7 +869,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                             className="mt-3 w-full py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm transition-transform active:scale-95 cursor-pointer"
                           >
                             <Gavel className="w-3.5 h-3.5 fill-slate-950" />
-                            <span>Call in Floor Auction</span>
+                            <span>{tx('Call in Floor Auction', 'ஏலத்திற்கு அழை')}</span>
                             <ArrowRight className="w-3.5 h-3.5" />
                           </button>
                         )}
@@ -850,10 +886,13 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h3 className="font-bold text-sm text-slate-900 dark:text-white">
-                  {language === 'ta' ? 'பொருள் வகைகள் மேலாண்மை' : 'Commodity Categories Management'}
+                  {tx('Commodity Categories Management', 'பொருள் வகைகள் மேலாண்மை')}
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Add, update, or remove commodity categories used across the catalog.
+                  {tx(
+                    'Add, update, or remove commodity categories used across the catalog.',
+                    'பட்டியல் முழுவதும் பயன்படுத்தப்படும் விளைபொருள் வகைகளைச் சேர்க்க, திருத்த அல்லது நீக்கவும்.'
+                  )}
                 </p>
               </div>
               <button
@@ -865,7 +904,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                 className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer flex items-center gap-1.5"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Add Category</span>
+                <span>{tx('Add Category', 'வகை சேர்')}</span>
               </button>
             </div>
 
@@ -873,9 +912,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 dark:bg-slate-800/50 text-slate-500 font-bold uppercase tracking-wider border-b border-slate-200 dark:border-slate-800">
                   <tr>
-                    <th className="py-3 px-4 w-16">S.No</th>
-                    <th className="py-3 px-4">Category Name</th>
-                    <th className="py-3 px-4 text-center w-36">Actions</th>
+                    <th className="py-3 px-4 w-16">{tx('S.No', 'வ.எண்')}</th>
+                    <th className="py-3 px-4">{tx('Category Name', 'வகையின் பெயர்')}</th>
+                    <th className="py-3 px-4 text-center w-36">{tx('Actions', 'செயல்கள்')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -893,7 +932,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                               className="w-full max-w-md px-2.5 py-1 rounded-lg border border-emerald-500 bg-white dark:bg-slate-800 text-xs"
                             />
                           ) : (
-                            cat
+                            lu(cat)
                           )}
                         </td>
                         <td className="py-3 px-4 text-center">
@@ -912,14 +951,14 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                                 }}
                                 className="px-2.5 py-1 rounded-lg bg-emerald-700 text-white text-[11px] font-bold cursor-pointer"
                               >
-                                Save
+                                {tx('Save', 'சேமி')}
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setEditingCategoryIndex(null)}
                                 className="px-2.5 py-1 rounded-lg bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-bold cursor-pointer"
                               >
-                                Cancel
+                                {tx('Cancel', 'ரத்து')}
                               </button>
                             </div>
                           ) : (
@@ -931,7 +970,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                                   setEditingCategoryValue(cat);
                                 }}
                                 className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-emerald-700 cursor-pointer"
-                                title="Edit Category"
+                                title={tx('Edit Category', 'வகையைத் திருத்து')}
                               >
                                 <Edit2 className="w-3.5 h-3.5" />
                               </button>
@@ -941,7 +980,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                                   setCategoriesList(categoriesList.filter((_, i) => i !== idx));
                                 }}
                                 className="p-1.5 rounded-lg text-slate-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 hover:text-rose-600 cursor-pointer"
-                                title="Remove Category"
+                                title={tx('Remove Category', 'வகையை நீக்கு')}
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
@@ -966,7 +1005,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
               <div className="flex items-center gap-2">
                 <Plus className="w-4 h-4 text-emerald-300" />
                 <h3 className="font-extrabold text-sm">
-                  {language === 'ta' ? 'புதிய வகை சேர்க்க' : 'Add Commodity Category'}
+                  {tx('Add Commodity Category', 'புதிய வகை சேர்க்க')}
                 </h3>
               </div>
               <button
@@ -992,7 +1031,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
             >
               <div>
                 <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1.5">
-                  Category Name (English / Tamil) <span className="text-red-500">*</span>
+                  {tx('Category Name (English / Tamil)', 'வகையின் பெயர் (ஆங்கிலம் / தமிழ்)')} <span className="text-red-500">*</span>
                 </label>
                 <input
                   type="text"
@@ -1000,7 +1039,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                   autoFocus
                   value={newCategoryName}
                   onChange={e => setNewCategoryName(e.target.value)}
-                  placeholder="e.g. Dry Fruits (உலர் பழங்கள்)"
+                  placeholder={tx('e.g. Dry Fruits', 'எ.கா. உலர் பழங்கள்')}
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-hidden focus:border-emerald-600"
                 />
               </div>
@@ -1010,13 +1049,13 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                   onClick={() => setShowAddCategoryModal(false)}
                   className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold cursor-pointer"
                 >
-                  Cancel
+                  {tx('Cancel', 'ரத்து')}
                 </button>
                 <button
                   type="submit"
                   className="px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold cursor-pointer"
                 >
-                  Save Category
+                  {tx('Save Category', 'வகையைச் சேமி')}
                 </button>
               </div>
             </form>
@@ -1031,7 +1070,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
             <div className="p-4 bg-emerald-800 text-white flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <PackageCheck className="w-5 h-5" />
-                <h3 className="font-extrabold text-sm">{language === 'ta' ? 'புதிய விளைபொருள் & ரகம் பதிவு' : 'Add Agricultural Commodity / Variety'}</h3>
+                <h3 className="font-extrabold text-sm">{tx('Add Agricultural Commodity / Variety', 'புதிய விளைபொருள் & ரகம் பதிவு')}</h3>
               </div>
               <button
                 onClick={() => setShowAddProductModal(false)}
@@ -1045,12 +1084,12 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
               <div className="grid grid-cols-2 gap-3">
                 <div className="col-span-2 sm:col-span-1">
                   <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1">
-                    Commodity Name (English) <span className="text-red-500">*</span>
+                    {tx('Commodity Name (English)', 'விளைபொருள் பெயர் (ஆங்கிலம்)')} <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="text"
                     required
-                    placeholder="e.g. Tomato, Mango, Banana, Onion..."
+                    placeholder={tx('e.g. Tomato, Mango, Banana, Onion...', 'ஆங்கிலப் பெயரை உள்ளிடவும்')}
                     value={productForm.name}
                     onChange={e => {
                       const nameVal = e.target.value;
@@ -1065,12 +1104,12 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                 </div>
                 <div className="col-span-2 sm:col-span-1">
                   <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1 font-tamil">
-                    பெயர் தமிழில் <span className="text-red-500">*</span>
+                    {tx('Tamil Name', 'தமிழ் பெயர்')} <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="text"
                     required
-                    placeholder="எ.கா. தக்காளி, மாம்பழம், வாழைக்காய்..."
+                    placeholder={tx('Enter name in Tamil', 'எ.கா. தக்காளி, மாம்பழம், வாழைக்காய்...')}
                     value={productForm.nameTamil}
                     onChange={e => setProductForm({ ...productForm, nameTamil: e.target.value })}
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 font-tamil bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
@@ -1079,12 +1118,12 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
 
                 <div>
                   <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1">
-                    Variety Code / Trade Label <span className="text-red-500">*</span>
+                    {tx('Variety Code / Trade Label', 'ரக குறியீடு / வணிகப் பெயர்')} <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="text"
                     required
-                    placeholder="e.g. POOVAN, HYBRID, NASHIK"
+                    placeholder={tx('e.g. POOVAN, HYBRID, NASHIK', 'எ.கா. POOVAN, HYBRID, NASHIK')}
                     value={productForm.variety}
                     onChange={e => setProductForm({ ...productForm, variety: e.target.value.toUpperCase() })}
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 font-mono uppercase bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
@@ -1092,7 +1131,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                 </div>
 
                 <div>
-                  <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1">Commodity Category</label>
+                  <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1">{tx('Commodity Category', 'விளைபொருள் வகை')}</label>
                   <select
                     value={productForm.category}
                     onChange={e => setProductForm({ ...productForm, category: e.target.value as CommodityCategory })}
@@ -1100,14 +1139,14 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                   >
                     {categoriesList.map(cat => (
                       <option key={cat} value={cat}>
-                        {cat}
+                        {lu(cat)}
                       </option>
                     ))}
                   </select>
                 </div>
 
                 <div>
-                  <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1">Packaging / Type</label>
+                  <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1">{tx('Packaging / Type', 'பொதி வகை')}</label>
                   <select
                     value={productForm.itemType}
                     onChange={e => {
@@ -1123,29 +1162,29 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                   >
                     {ITEM_TYPES.map(it => (
                       <option key={it.type} value={it.type}>
-                        {it.label}
+                        {tx(it.label.en, it.label.ta)}
                       </option>
                     ))}
                   </select>
                 </div>
 
                 <div>
-                  <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1">Unit of Measure</label>
+                  <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1">{tx('Unit of Measure', 'அளவு அலகு')}</label>
                   <select
                     value={productForm.unit}
                     onChange={e => setProductForm({ ...productForm, unit: e.target.value as ProductUnit })}
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 font-bold bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-tamil"
                   >
-                    <option value="Bunch (தார்)">Bunch (தார்)</option>
-                    <option value="Bundle (கட்டு)">Bundle (கட்டு)</option>
-                    <option value="Bag (மூட்டை)">Bag (மூட்டை - 50/100kg)</option>
-                    <option value="Crate (கூடை)">Crate (கூடை - 25kg)</option>
-                    <option value="Box (பெட்டி)">Box (பெட்டி)</option>
-                    <option value="Basket (கூடை)">Basket (கூடை)</option>
-                    <option value="Kg (கிலோ)">Kg (கிலோ)</option>
-                    <option value="Quintal (குவின்டால்)">Quintal (குவின்டால்)</option>
-                    <option value="Piece (எண்ணிக்கை)">Piece (எண்ணிக்கை)</option>
-                    <option value="Ton (டன்)">Ton (டன்)</option>
+                    <option value="Bunch (தார்)">{lu('Bunch (தார்)')}</option>
+                    <option value="Bundle (கட்டு)">{lu('Bundle (கட்டு)')}</option>
+                    <option value="Bag (மூட்டை)">{tx('Bag (50/100kg)', 'மூட்டை (50/100 கிலோ)')}</option>
+                    <option value="Crate (கூடை)">{tx('Crate (25kg)', 'கூடை (25 கிலோ)')}</option>
+                    <option value="Box (பெட்டி)">{lu('Box (பெட்டி)')}</option>
+                    <option value="Basket (கூடை)">{lu('Basket (கூடை)')}</option>
+                    <option value="Kg (கிலோ)">{lu('Kg (கிலோ)')}</option>
+                    <option value="Quintal (குவின்டால்)">{lu('Quintal (குவின்டால்)')}</option>
+                    <option value="Piece (எண்ணிக்கை)">{lu('Piece (எண்ணிக்கை)')}</option>
+                    <option value="Ton (டன்)">{lu('Ton (டன்)')}</option>
                   </select>
                 </div>
               </div>
@@ -1153,7 +1192,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
               <div className="grid grid-cols-2 gap-3 pt-2 border-t border-slate-200 dark:border-slate-800">
                 <div>
                   <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1">
-                    Benchmark Floor Rate (₹)
+                    {tx('Benchmark Floor Rate (₹)', 'அடிப்படை விலை (₹)')}
                   </label>
                   <input
                     type="number"
@@ -1172,13 +1211,13 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                   onClick={() => setShowAddProductModal(false)}
                   className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold cursor-pointer"
                 >
-                  Cancel
+                  {tx('Cancel', 'ரத்து')}
                 </button>
                 <button
                   type="submit"
                   className="px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold cursor-pointer"
                 >
-                  Save Commodity
+                  {tx('Save Commodity', 'விளைபொருளைச் சேமி')}
                 </button>
               </div>
             </form>
@@ -1193,7 +1232,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
             <div className="p-4 bg-emerald-800 text-white flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Truck className="w-5 h-5" />
-                <h3 className="font-extrabold text-sm">{language === 'ta' ? 'விளைபொருள் வரத்து பதிவு' : 'Inward Produce / Stock Entry'}</h3>
+                <h3 className="font-extrabold text-sm">{tx('Inward Produce / Stock Entry', 'விளைபொருள் வரத்து பதிவு')}</h3>
               </div>
               <button
                 onClick={() => setShowInwardLotModal(false)}
@@ -1206,13 +1245,18 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
             <form onSubmit={handleCreateInwardLot} className="p-5 space-y-3.5 text-xs">
               {sellers.length === 0 ? (
                 <div className="p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-lg text-amber-900 dark:text-amber-300 text-xs">
-                  <p className="font-bold">No registered farmers found!</p>
-                  <p className="text-[11px] mt-0.5">Please add a farmer in the Sellers view first or click "Demo Data" in header.</p>
+                  <p className="font-bold">{tx('No registered farmers found!', 'பதிவு செய்த விவசாயிகள் யாரும் இல்லை!')}</p>
+                  <p className="text-[11px] mt-0.5">
+                    {tx(
+                      'Please add a farmer in the Sellers view first or click "Demo Data" in header.',
+                      'முதலில் விவசாயிகள் பக்கத்தில் ஒரு விவசாயியைச் சேர்க்கவும் அல்லது மேலே உள்ள "மாதிரி தரவு" பொத்தானை அழுத்தவும்.'
+                    )}
+                  </p>
                 </div>
               ) : (
                 <div>
                   <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1">
-                    Select Farmer (Supplier / Seller) <span className="text-red-500">*</span>
+                    {tx('Select Farmer (Supplier / Seller)', 'விவசாயியைத் தேர்ந்தெடுக்கவும்')} <span className="text-red-500">*</span>
                   </label>
                   <select
                     required
@@ -1222,7 +1266,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                   >
                     {sellers.map(s => (
                       <option key={s.id} value={s.id}>
-                        {s.name} ({s.village} • {s.code})
+                        {pick(s.name, s.nameTamil)} ({s.village} • {s.code})
                       </option>
                     ))}
                   </select>
@@ -1231,7 +1275,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
 
               <div>
                 <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1">
-                  Select Produce / Commodity Variety <span className="text-red-500">*</span>
+                  {tx('Select Produce / Commodity Variety', 'விளைபொருள் / ரகத்தைத் தேர்ந்தெடுக்கவும்')} <span className="text-red-500">*</span>
                 </label>
                 <select
                   required
@@ -1241,14 +1285,14 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                 >
                   {products.map(p => (
                     <option key={p.id} value={p.id}>
-                      {p.name} [{p.variety}] ({p.unit})
+                      {pick(p.name, p.nameTamil)} [{p.variety}] ({lu(p.unit)})
                     </option>
                   ))}
                 </select>
                 {selectedInwardProduct && (
                   <div className="mt-1 text-[11px] text-emerald-700 dark:text-emerald-400 font-semibold flex items-center justify-between">
-                    <span>Category: {selectedInwardProduct.category || selectedInwardProduct.itemType}</span>
-                    <span>Floor: ₹{selectedInwardProduct.baseRatePerUnit} / {selectedInwardProduct.unit?.split(' ')[0]}</span>
+                    <span>{tx('Category', 'வகை')}: {selectedInwardProduct.category ? lu(selectedInwardProduct.category) : itemTypeLabel(selectedInwardProduct.itemType)}</span>
+                    <span>{tx('Floor', 'அடிப்படை')}: ₹{selectedInwardProduct.baseRatePerUnit} / {lu(selectedInwardProduct.unit)}</span>
                   </div>
                 )}
               </div>
@@ -1256,7 +1300,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1">
-                    Quantity ({selectedInwardProduct?.unit ? selectedInwardProduct.unit.split(' ')[0] : 'Units'}) <span className="text-red-500">*</span>
+                    {tx('Quantity', 'அளவு')} ({selectedInwardProduct?.unit ? lu(selectedInwardProduct.unit) : tx('Units', 'அலகுகள்')}) <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="number"
@@ -1268,7 +1312,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1">Mandi Shed / Yard</label>
+                  <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1">{tx('Mandi Shed / Yard', 'மண்டி கொட்டகை / தளம்')}</label>
                   <input
                     type="text"
                     required
@@ -1280,7 +1324,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
               </div>
 
               <div>
-                <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1">Vehicle / Cart Number</label>
+                <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1">{tx('Vehicle / Cart Number', 'வாகன / வண்டி எண்')}</label>
                 <input
                   type="text"
                   required
@@ -1296,13 +1340,13 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                   onClick={() => setShowInwardLotModal(false)}
                   className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold cursor-pointer"
                 >
-                  Cancel
+                  {tx('Cancel', 'ரத்து')}
                 </button>
                 <button
                   type="submit"
                   className="px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold cursor-pointer"
                 >
-                  Inward Produce
+                  {tx('Inward Produce', 'வரத்து பதிவு செய்')}
                 </button>
               </div>
             </form>
@@ -1320,10 +1364,10 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                 <Receipt className="w-5 h-5 text-amber-300" />
                 <div>
                   <h3 className="font-extrabold text-sm">
-                    Sold Lot #{selectedSoldLot.lot.lotNumber} • Settlement Audit
+                    {tx('Sold Lot', 'விற்ற லாட்')} #{selectedSoldLot.lot.lotNumber} • {tx('Settlement Audit', 'பட்டுவாடா தணிக்கை')}
                   </h3>
                   <p className="text-[11px] text-emerald-200 font-tamil">
-                    {selectedSoldLot.lot.productNameTamil} ({selectedSoldLot.lot.variety})
+                    {pick(selectedSoldLot.lot.productName, selectedSoldLot.lot.productNameTamil)} ({pick(selectedSoldLot.lot.variety, selectedSoldLot.lot.varietyTamil)})
                   </p>
                 </div>
               </div>
@@ -1339,14 +1383,14 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
               {/* Top Banner Status */}
               <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 flex items-center justify-between">
                 <div>
-                  <span className="text-[10px] uppercase font-bold text-amber-800 dark:text-amber-400">Auction Result:</span>
+                  <span className="text-[10px] uppercase font-bold text-amber-800 dark:text-amber-400">{tx('Auction Result:', 'ஏல முடிவு:')}</span>
                   <div className="text-sm font-black text-slate-900 dark:text-white">
-                    {selectedSoldLot.tx ? 'Successfully Sold on Floor' : 'Marked as Sold'}
+                    {selectedSoldLot.tx ? tx('Successfully Sold on Floor', 'ஏலத்தில் வெற்றிகரமாக விற்கப்பட்டது') : tx('Marked as Sold', 'விற்கப்பட்டதாகக் குறிக்கப்பட்டது')}
                   </div>
                 </div>
                 {selectedSoldLot.tx && (
                   <div className="text-right font-mono">
-                    <span className="text-[10px] text-slate-400">Bill Number:</span>
+                    <span className="text-[10px] text-slate-400">{tx('Bill Number:', 'பில் எண்:')}</span>
                     <div className="font-black text-emerald-700 dark:text-emerald-400">
                       #{selectedSoldLot.tx.billNumber}
                     </div>
@@ -1360,16 +1404,16 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                 <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1">
                   <div className="flex items-center gap-1.5 text-[10px] font-bold text-slate-400 uppercase">
                     <User className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>Farmer (Seller / வழங்குபவர்)</span>
+                    <span>{tx('Farmer (Seller)', 'விவசாயி')}</span>
                   </div>
                   <div className="font-bold text-slate-900 dark:text-white">
-                    {selectedSoldLot.lot.sellerName}
+                    {sellerDisplayName(selectedSoldLot.lot.sellerId, selectedSoldLot.lot.sellerName)}
                   </div>
                   <div className="text-slate-500 dark:text-slate-400 text-[11px]">
-                    Village: {selectedSoldLot.lot.sellerVillage}
+                    {tx('Village', 'ஊர்')}: {selectedSoldLot.lot.sellerVillage}
                   </div>
                   <div className="text-slate-500 dark:text-slate-400 text-[11px] font-mono">
-                    Mobile: {selectedSoldLot.lot.sellerMobile || 'N/A'}
+                    {tx('Mobile', 'கைபேசி')}: {selectedSoldLot.lot.sellerMobile || tx('N/A', 'இல்லை')}
                   </div>
                 </div>
 
@@ -1377,16 +1421,16 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                 <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1">
                   <div className="flex items-center gap-1.5 text-[10px] font-bold text-slate-400 uppercase">
                     <Building2 className="w-3.5 h-3.5 text-blue-600" />
-                    <span>Winning Buyer (வியாபாரி)</span>
+                    <span>{tx('Winning Buyer', 'ஏலம் எடுத்த வியாபாரி')}</span>
                   </div>
                   <div className="font-bold text-slate-900 dark:text-white truncate">
-                    {selectedSoldLot.tx ? selectedSoldLot.tx.buyerTradeName : 'Buyer'}
+                    {selectedSoldLot.tx ? selectedSoldLot.tx.buyerTradeName : tx('Buyer', 'வியாபாரி')}
                   </div>
                   <div className="text-slate-500 dark:text-slate-400 text-[11px] font-mono">
-                    Paddle: <strong className="text-amber-600 dark:text-amber-400">{selectedSoldLot.tx ? selectedSoldLot.tx.buyerPaddle : 'P-01'}</strong>
+                    {tx('Paddle', 'பேடில்')}: <strong className="text-amber-600 dark:text-amber-400">{selectedSoldLot.tx ? selectedSoldLot.tx.buyerPaddle : 'P-01'}</strong>
                   </div>
                   <div className="text-slate-500 dark:text-slate-400 text-[11px]">
-                    Time: {selectedSoldLot.tx ? `${selectedSoldLot.tx.time} (${selectedSoldLot.tx.date})` : 'Floor Auction'}
+                    {tx('Time', 'நேரம்')}: {selectedSoldLot.tx ? `${selectedSoldLot.tx.time} (${selectedSoldLot.tx.date})` : tx('Floor Auction', 'தள ஏலம்')}
                   </div>
                 </div>
               </div>
@@ -1395,14 +1439,14 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
               {selectedSoldLot.tx ? (
                 <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 space-y-2 font-mono">
                   <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between pb-1 border-b border-slate-200 dark:border-slate-700">
-                    <span>Mandi Sale Calculation Breakdown</span>
-                    <span>Rate: ₹{selectedSoldLot.tx.ratePerUnit}/{selectedSoldLot.lot.unit.split(' ')[0]}</span>
+                    <span>{tx('Mandi Sale Calculation Breakdown', 'மண்டி விற்பனை கணக்கீடு விவரம்')}</span>
+                    <span>{tx('Rate', 'விலை')}: ₹{selectedSoldLot.tx.ratePerUnit}/{lu(selectedSoldLot.lot.unit)}</span>
                   </div>
 
                   <div className="space-y-1 text-xs">
                     <div className="flex justify-between">
                       <span className="text-slate-600 dark:text-slate-400">
-                        Gross Volume ({selectedSoldLot.tx.quantity} {selectedSoldLot.lot.unit}):
+                        {tx('Gross Volume', 'மொத்த அளவு')} ({selectedSoldLot.tx.quantity} {lu(selectedSoldLot.lot.unit)}):
                       </span>
                       <strong className="text-slate-900 dark:text-white">
                         ₹{selectedSoldLot.tx.grossAmount.toLocaleString('en-IN')}
@@ -1410,22 +1454,22 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                     </div>
 
                     <div className="flex justify-between text-red-600 dark:text-red-400 text-[11px]">
-                      <span>- Mandi Commission:</span>
+                      <span>- {tx('Mandi Commission:', 'மண்டி கமிஷன்:')}</span>
                       <span>₹{selectedSoldLot.tx.commissionAmount.toLocaleString('en-IN')}</span>
                     </div>
 
                     <div className="flex justify-between text-red-600 dark:text-red-400 text-[11px]">
-                      <span>- Coolie / Loading:</span>
+                      <span>- {tx('Coolie / Loading:', 'கூலி / ஏற்றுக்கூலி:')}</span>
                       <span>₹{selectedSoldLot.tx.coolieAmount.toLocaleString('en-IN')}</span>
                     </div>
 
                     <div className="flex justify-between text-red-600 dark:text-red-400 text-[11px]">
-                      <span>- Platform Rent & Magimai:</span>
+                      <span>- {tx('Platform Rent & Magimai:', 'தள வாடகை & மகிமை:')}</span>
                       <span>₹{(selectedSoldLot.tx.rentAmount + selectedSoldLot.tx.magimaiAmount).toLocaleString('en-IN')}</span>
                     </div>
 
                     <div className="flex justify-between pt-1.5 border-t border-slate-200 dark:border-slate-700 font-bold text-sm">
-                      <span className="text-emerald-800 dark:text-emerald-400">Net Farmer Payout:</span>
+                      <span className="text-emerald-800 dark:text-emerald-400">{tx('Net Farmer Payout:', 'விவசாயிக்கு நிகர தொகை:')}</span>
                       <span className="text-emerald-800 dark:text-emerald-400">
                         ₹{selectedSoldLot.tx.netFarmerPayable.toLocaleString('en-IN')}
                       </span>
@@ -1434,7 +1478,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                 </div>
               ) : (
                 <div className="p-3 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 text-center">
-                  Original auction transaction record archived.
+                  {tx('Original auction transaction record archived.', 'அசல் ஏல பரிவர்த்தனை பதிவு காப்பகப்படுத்தப்பட்டது.')}
                 </div>
               )}
 
@@ -1451,7 +1495,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                       className="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-800 dark:text-slate-200 font-bold text-xs flex items-center gap-1.5 cursor-pointer"
                     >
                       <Printer className="w-3.5 h-3.5" />
-                      <span>Print 80mm POS Slip</span>
+                      <span>{tx('Print 80mm POS Slip', '80mm POS சீட்டு அச்சிடு')}</span>
                     </button>
                     <button
                       type="button"
@@ -1462,7 +1506,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                       className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer shadow-sm"
                     >
                       <Printer className="w-3.5 h-3.5" />
-                      <span>Print KVS A5 Sheet</span>
+                      <span>{tx('Print KVS A5 Sheet', 'KVS A5 தாள் அச்சிடு')}</span>
                     </button>
                   </>
                 )}
@@ -1471,7 +1515,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                   onClick={() => setSelectedSoldLot(null)}
                   className="px-4 py-2 rounded-xl bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs cursor-pointer"
                 >
-                  Close
+                  {tx('Close', 'மூடு')}
                 </button>
               </div>
             </div>

@@ -13,7 +13,7 @@ import {
   Landmark,
   X,
   CreditCard,
-  FileText,
+  Eye,
   BadgeCheck,
 } from 'lucide-react';
 
@@ -22,7 +22,7 @@ interface BuyersViewProps {
 }
 
 export const BuyersView: React.FC<BuyersViewProps> = ({ onNavigate }) => {
-  const { t, language, buyers, addBuyer, updateBuyer, transactions } = useApp();
+  const { t, tx, pick, lu, buyers, addBuyer, updateBuyer, transactions } = useApp();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
@@ -38,6 +38,7 @@ export const BuyersView: React.FC<BuyersViewProps> = ({ onNavigate }) => {
     mobile: '',
     gstin: '',
     licenseNo: '',
+    village: '',
     city: '',
     district: 'Tirunelveli',
     taluk: 'Tirunelveli',
@@ -50,7 +51,7 @@ export const BuyersView: React.FC<BuyersViewProps> = ({ onNavigate }) => {
   const handleCreateBuyer = (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.name || !formData.tradeName || !formData.mobile) {
-      alert('Please fill Buyer Name, Trade Name and Mobile Number');
+      alert(tx('Please fill Buyer Name, Trade Name and Mobile Number', 'வியாபாரி பெயர், கடை பெயர் மற்றும் கைபேசி எண்ணை நிரப்பவும்'));
       return;
     }
 
@@ -60,9 +61,10 @@ export const BuyersView: React.FC<BuyersViewProps> = ({ onNavigate }) => {
       tradeName: formData.tradeName,
       tradeNameTamil: formData.tradeNameTamil || formData.tradeName,
       mobile: formData.mobile,
-      gstin: formData.gstin || '33AAACB' + Math.floor(1000 + Math.random() * 9000) + '1Z1',
-      licenseNo: formData.licenseNo || 'MND-BYR-TN-' + Math.floor(100 + Math.random() * 900),
-      city: formData.city || 'Tamil Nadu',
+      gstin: '',
+      licenseNo: '',
+      village: formData.village.trim(),
+      city: `${formData.taluk}, ${formData.district}`,
       address: formData.address || 'Wholesale Market Complex',
       depositAmount: Number(formData.depositAmount),
       creditLimit: Number(formData.creditLimit),
@@ -79,6 +81,7 @@ export const BuyersView: React.FC<BuyersViewProps> = ({ onNavigate }) => {
       mobile: '',
       gstin: '',
       licenseNo: '',
+      village: '',
       city: '',
       district: 'Tirunelveli',
       taluk: 'Tirunelveli',
@@ -96,7 +99,8 @@ export const BuyersView: React.FC<BuyersViewProps> = ({ onNavigate }) => {
       b.name.toLowerCase().includes(q) ||
       b.paddleNumber.toLowerCase().includes(q) ||
       b.mobile.includes(q) ||
-      b.city.toLowerCase().includes(q)
+      b.city.toLowerCase().includes(q) ||
+      (b.village ?? '').toLowerCase().includes(q)
     );
   });
 
@@ -129,28 +133,28 @@ export const BuyersView: React.FC<BuyersViewProps> = ({ onNavigate }) => {
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
           <div className="text-slate-500 text-xs font-bold mb-1">{t('totalTraders')}</div>
           <div className="text-xl font-black text-slate-900 font-mono-numbers">{buyers.length}</div>
-          <div className="text-[11px] text-emerald-700 font-medium mt-1">Licensed Buyers</div>
+          <div className="text-[11px] text-emerald-700 font-medium mt-1">{tx('Licensed Buyers', 'உரிமம் பெற்ற வியாபாரிகள்')}</div>
         </div>
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
           <div className="text-slate-500 text-xs font-bold mb-1">{t('totalSecurityDeposits')}</div>
           <div className="text-xl font-black text-emerald-800 font-mono-numbers">
             ₹{totalDeposits.toLocaleString('en-IN')}
           </div>
-          <div className="text-[11px] text-emerald-700 font-medium mt-1">Bank Guarantees & Cash</div>
+          <div className="text-[11px] text-emerald-700 font-medium mt-1">{tx('Bank Guarantees & Cash', 'வங்கி உத்தரவாதம் & ரொக்கம்')}</div>
         </div>
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
           <div className="text-slate-500 text-xs font-bold mb-1">{t('creditUtilized')}</div>
           <div className="text-xl font-black text-slate-900 font-mono-numbers">
             ₹{totalCredit.toLocaleString('en-IN')}
           </div>
-          <div className="text-[11px] text-slate-500 font-medium mt-1">Authorized Mandi Limits</div>
+          <div className="text-[11px] text-slate-500 font-medium mt-1">{tx('Authorized Mandi Limits', 'அனுமதிக்கப்பட்ட மண்டி வரம்புகள்')}</div>
         </div>
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
           <div className="text-slate-500 text-xs font-bold mb-1">{t('outstandingReceivables')}</div>
           <div className="text-xl font-black text-amber-900 font-mono-numbers">
             ₹{totalDues.toLocaleString('en-IN')}
           </div>
-          <div className="text-[11px] text-amber-700 font-medium mt-1">Ledger Receivables</div>
+          <div className="text-[11px] text-amber-700 font-medium mt-1">{tx('Ledger Receivables', 'பேரேட்டு வரவு நிலுவை')}</div>
         </div>
       </div>
 
@@ -167,7 +171,7 @@ export const BuyersView: React.FC<BuyersViewProps> = ({ onNavigate }) => {
                   : 'border-transparent text-slate-500 hover:text-slate-800'
               }`}
             >
-              Buyers Directory
+              {tx('Buyers Directory', 'வியாபாரிகள் பட்டியல்')}
             </button>
             <button
               onClick={() => setActiveTab('credit')}
@@ -177,7 +181,7 @@ export const BuyersView: React.FC<BuyersViewProps> = ({ onNavigate }) => {
                   : 'border-transparent text-slate-500 hover:text-slate-800'
               }`}
             >
-              <span>Credit Requests & Deposits</span>
+              <span>{tx('Credit Requests & Deposits', 'கடன் கோரிக்கைகள் & வைப்புத்தொகை')}</span>
               <span className="w-2 h-2 rounded-full bg-amber-500"></span>
             </button>
           </div>
@@ -186,7 +190,7 @@ export const BuyersView: React.FC<BuyersViewProps> = ({ onNavigate }) => {
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
             <input
               type="text"
-              placeholder="Search by trade name, paddle, phone..."
+              placeholder={tx('Search by trade name, paddle, phone...', 'கடை பெயர், டோக்கன், கைபேசி மூலம் தேடுக...')}
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
               className="w-full pl-8 pr-3 py-1 rounded-md border border-slate-200 text-xs focus:outline-hidden focus:border-emerald-500 bg-white"
@@ -203,26 +207,21 @@ export const BuyersView: React.FC<BuyersViewProps> = ({ onNavigate }) => {
                   <th className="py-3 px-4">{t('paddleNumber')}</th>
                   <th className="py-3 px-4">{t('buyerTradeName')}</th>
                   <th className="py-3 px-4">{t('contactPerson')}</th>
-                  <th className="py-3 px-4">{t('gstinMandiLicense')}</th>
                   <th className="py-3 px-4 text-right">{t('depositAmt')}</th>
                   <th className="py-3 px-4 text-right">{t('creditLimit')}</th>
                   <th className="py-3 px-4 text-right">{t('dues')}</th>
-                  <th className="py-3 px-4 text-center">{t('creditStatus')}</th>
                   <th className="py-3 px-4 text-center">{t('actions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {filteredBuyers.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="py-8 text-center text-slate-400">
-                      No buyers found. Click [+ Add Buyer] to register one.
+                    <td colSpan={7} className="py-8 text-center text-slate-400">
+                      {tx('No buyers found. Click [+ Add Buyer] to register one.', 'வியாபாரிகள் இல்லை. புதியவரைப் பதிவு செய்ய [+ வியாபாரி சேர்] அழுத்தவும்.')}
                     </td>
                   </tr>
                 ) : (
                   filteredBuyers.map(buyer => {
-                  const totalLimit = buyer.depositAmount + buyer.creditLimit;
-                  const ratio = buyer.outstandingDues / (totalLimit || 1);
-
                   return (
                     <tr key={buyer.id} className="hover:bg-slate-50/80 transition-colors">
                       <td className="py-3 px-4">
@@ -231,19 +230,12 @@ export const BuyersView: React.FC<BuyersViewProps> = ({ onNavigate }) => {
                         </span>
                       </td>
                       <td className="py-3 px-4">
-                        <div className="font-bold text-slate-900">{buyer.tradeName}</div>
-                        {buyer.tradeNameTamil && (
-                          <div className="text-[10px] text-slate-500 font-tamil">{buyer.tradeNameTamil}</div>
-                        )}
-                        <div className="text-[10px] text-slate-400">{buyer.city}</div>
+                        <div className="font-bold text-slate-900">{pick(buyer.tradeName, buyer.tradeNameTamil)}</div>
+                        <div className="text-[10px] text-slate-400">{buyer.village ? `${buyer.village}, ${buyer.city}` : buyer.city}</div>
                       </td>
                       <td className="py-3 px-4">
                         <div className="font-semibold text-slate-800">{buyer.name}</div>
                         <div className="text-[10px] font-mono text-slate-500">{buyer.mobile}</div>
-                      </td>
-                      <td className="py-3 px-4 font-mono text-[11px] text-slate-600">
-                        <div>{buyer.gstin}</div>
-                        <div className="text-[10px] text-slate-400">{buyer.licenseNo}</div>
                       </td>
                       <td className="py-3 px-4 text-right font-mono font-medium text-emerald-800">
                         ₹{buyer.depositAmount.toLocaleString('en-IN')}
@@ -255,54 +247,18 @@ export const BuyersView: React.FC<BuyersViewProps> = ({ onNavigate }) => {
                         ₹{buyer.outstandingDues.toLocaleString('en-IN')}
                       </td>
                       <td className="py-3 px-4 text-center">
-                        {ratio >= 1.0 ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-800 border border-red-300">
-                            <ShieldAlert className="w-3 h-3 text-red-600" />
-                            {t('blocked')}
-                          </span>
-                        ) : ratio >= 0.8 ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
-                            <AlertTriangle className="w-3 h-3 text-amber-600" />
-                            {t('warning')}
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-green-100 text-green-800 border border-green-300">
-                            <ShieldCheck className="w-3 h-3 text-green-600" />
-                            {t('safe')}
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-3 px-4 text-center">
                         <div className="flex items-center justify-center gap-1.5">
-                          {onNavigate && (
-                            <button
-                              onClick={() => onNavigate('/offline/live')}
-                              className="px-2 py-0.5 rounded-md bg-amber-100 hover:bg-amber-200 text-amber-900 text-[10px] font-bold cursor-pointer"
-                              title="Floor Auction Calling Desk for this Trader"
-                            >
-                              Bid Desk
-                            </button>
-                          )}
-                          {onNavigate && (
-                            <button
-                              onClick={() => onNavigate('/reports')}
-                              className="px-2 py-0.5 rounded-md bg-blue-100 hover:bg-blue-200 text-blue-900 text-[10px] font-bold cursor-pointer"
-                              title="View Tax Invoice & Gate Pass in Reports"
-                            >
-                              Invoice
-                            </button>
-                          )}
                           <button
                             onClick={() => setSelectedBuyerLedger(buyer)}
                             className="p-1.5 rounded-md text-slate-600 hover:text-emerald-700 hover:bg-emerald-50 transition-colors cursor-pointer"
-                            title="View Purchases & Ledger"
+                            title={tx('View buyer details & purchases', 'வியாபாரி விவரம் & கொள்முதல் காண்க')}
                           >
-                            <FileText className="w-4 h-4" />
+                            <Eye className="w-4 h-4" />
                           </button>
                           <button
                             onClick={() => setWhatsAppBuyer(buyer)}
                             className="p-1.5 rounded-md text-slate-600 hover:text-green-700 hover:bg-green-50 transition-colors cursor-pointer"
-                            title="Send WhatsApp Statement"
+                            title={tx('Send WhatsApp Statement', 'வாட்ஸ்அப் கணக்கு அறிக்கை அனுப்புக')}
                           >
                             <MessageSquare className="w-4 h-4 text-green-600" />
                           </button>
@@ -322,10 +278,12 @@ export const BuyersView: React.FC<BuyersViewProps> = ({ onNavigate }) => {
             <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 text-xs text-amber-900 flex items-start gap-2.5">
               <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
               <div>
-                <p className="font-bold">Mandi Live Credit Ceiling Safeguard</p>
+                <p className="font-bold">{tx('Mandi Live Credit Ceiling Safeguard', 'மண்டி நேரடி கடன் வரம்பு பாதுகாப்பு')}</p>
                 <p className="text-[11px] text-amber-800 mt-0.5">
-                  The floor auction console will automatically inspect trader limit balances. If purchases exceed
-                  their advance security deposit + credit limit, an audible and visual lock is applied.
+                  {tx(
+                    'The floor auction console will automatically inspect trader limit balances. If purchases exceed their advance security deposit + credit limit, an audible and visual lock is applied.',
+                    'ஏல மேசை ஒவ்வொரு வியாபாரியின் வரம்பு இருப்பையும் தானாகச் சரிபார்க்கும். கொள்முதல் தொகை முன்வைப்புத்தொகை + கடன் வரம்பை மீறினால், ஒலி மற்றும் காட்சி எச்சரிக்கையுடன் ஏலம் பூட்டப்படும்.'
+                  )}
                 </p>
               </div>
             </div>
@@ -338,7 +296,7 @@ export const BuyersView: React.FC<BuyersViewProps> = ({ onNavigate }) => {
                 return (
                   <div key={b.id} className="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-3">
                     <div className="flex items-center justify-between">
-                      <span className="font-bold text-slate-900 text-xs">{b.tradeName}</span>
+                      <span className="font-bold text-slate-900 text-xs">{pick(b.tradeName, b.tradeNameTamil)}</span>
                       <span className="font-mono text-xs font-black bg-emerald-700 text-white px-2 py-0.5 rounded-sm">
                         {b.paddleNumber}
                       </span>
@@ -346,7 +304,7 @@ export const BuyersView: React.FC<BuyersViewProps> = ({ onNavigate }) => {
 
                     <div className="space-y-1">
                       <div className="flex justify-between text-[11px] text-slate-500">
-                        <span>Limit Utilization</span>
+                        <span>{tx('Limit Utilization', 'வரம்பு பயன்பாடு')}</span>
                         <span className="font-bold text-slate-700">{percent}%</span>
                       </div>
                       <div className="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
@@ -365,11 +323,11 @@ export const BuyersView: React.FC<BuyersViewProps> = ({ onNavigate }) => {
 
                     <div className="grid grid-cols-2 gap-2 text-xs pt-1 border-t border-slate-200">
                       <div>
-                        <div className="text-[10px] text-slate-400">Security Deposit:</div>
+                        <div className="text-[10px] text-slate-400">{tx('Security Deposit:', 'வைப்புத்தொகை:')}</div>
                         <div className="font-bold text-emerald-800 font-mono">₹{b.depositAmount.toLocaleString()}</div>
                       </div>
                       <div>
-                        <div className="text-[10px] text-slate-400">Current Dues:</div>
+                        <div className="text-[10px] text-slate-400">{tx('Current Dues:', 'தற்போதைய நிலுவை:')}</div>
                         <div className="font-bold text-slate-900 font-mono">₹{b.outstandingDues.toLocaleString()}</div>
                       </div>
                     </div>
@@ -402,23 +360,23 @@ export const BuyersView: React.FC<BuyersViewProps> = ({ onNavigate }) => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-600 font-semibold mb-1">
-                    Trade / Shop Name <span className="text-red-500">*</span>
+                    {tx('Trade / Shop Name', 'வணிக / கடை பெயர்')} <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="text"
                     required
-                    placeholder="e.g. Sri Murugan Traders"
+                    placeholder={tx('e.g. Sri Murugan Traders', 'எ.கா. Sri Murugan Traders')}
                     value={formData.tradeName}
                     onChange={e => setFormData({ ...formData, tradeName: e.target.value })}
                     className="w-full px-3 py-1.5 rounded-lg border border-slate-300 focus:outline-hidden focus:border-emerald-600"
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-600 font-semibold mb-1">Contact Person Name</label>
+                  <label className="block text-slate-600 font-semibold mb-1">{tx('Contact Person Name', 'தொடர்பு நபர் பெயர்')}</label>
                   <input
                     type="text"
                     required
-                    placeholder="e.g. C. Shanmugam"
+                    placeholder={tx('e.g. C. Shanmugam', 'எ.கா. C. Shanmugam')}
                     value={formData.name}
                     onChange={e => setFormData({ ...formData, name: e.target.value })}
                     className="w-full px-3 py-1.5 rounded-lg border border-slate-300 focus:outline-hidden focus:border-emerald-600"
@@ -426,7 +384,7 @@ export const BuyersView: React.FC<BuyersViewProps> = ({ onNavigate }) => {
                 </div>
                 <div>
                   <label className="block text-slate-600 font-semibold mb-1">
-                    Mobile Phone <span className="text-red-500">*</span>
+                    {tx('Mobile Phone', 'கைபேசி எண்')} <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="tel"
@@ -439,12 +397,12 @@ export const BuyersView: React.FC<BuyersViewProps> = ({ onNavigate }) => {
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-600 font-semibold mb-1">Floor Auction Paddle Token #</label>
+                  <label className="block text-slate-600 font-semibold mb-1">{tx('Floor Auction Paddle Token #', 'ஏல டோக்கன் எண்')}</label>
                   <div className="flex items-center gap-1.5">
                     <input
                       type="text"
                       required
-                      placeholder="e.g. P-25"
+                      placeholder={tx('e.g. P-25', 'எ.கா. P-25')}
                       value={formData.paddleNumber}
                       onChange={e => setFormData({ ...formData, paddleNumber: e.target.value })}
                       className="w-full px-3 py-1.5 rounded-lg border border-slate-300 focus:outline-hidden focus:border-emerald-600 font-mono font-bold"
@@ -459,38 +417,18 @@ export const BuyersView: React.FC<BuyersViewProps> = ({ onNavigate }) => {
                         }
                         setFormData({ ...formData, paddleNumber: `P-${nextNum}` });
                       }}
-                      title="Auto-generate unique paddle token"
+                      title={tx('Auto-generate unique paddle token', 'தனித்த டோக்கன் எண்ணைத் தானாக உருவாக்கு')}
                       className="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-[11px] whitespace-nowrap cursor-pointer"
                     >
-                      Auto
+                      {tx('Auto', 'தானியங்கி')}
                     </button>
                   </div>
                 </div>
-                <div>
-                  <label className="block text-slate-600 font-semibold mb-1">GSTIN Number</label>
-                  <input
-                    type="text"
-                    placeholder="33AABCS8910H1ZS"
-                    value={formData.gstin}
-                    onChange={e => setFormData({ ...formData, gstin: e.target.value.toUpperCase() })}
-                    className="w-full px-3 py-1.5 rounded-lg border border-slate-300 focus:outline-hidden focus:border-emerald-600 font-mono uppercase"
-                  />
-                </div>
-                <div>
-                  <label className="block text-slate-600 font-semibold mb-1">Mandi Trade License No.</label>
-                  <input
-                    type="text"
-                    placeholder="MND-BYR-TN-409"
-                    value={formData.licenseNo}
-                    onChange={e => setFormData({ ...formData, licenseNo: e.target.value })}
-                    className="w-full px-3 py-1.5 rounded-lg border border-slate-300 focus:outline-hidden focus:border-emerald-600 font-mono"
-                  />
-                </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-200">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-200">
                 <div>
-                  <label className="block text-slate-600 font-semibold mb-1">District (Tamil Nadu)</label>
+                  <label className="block text-slate-600 font-semibold mb-1">{tx('District (Tamil Nadu)', 'மாவட்டம் (தமிழ்நாடு)')}</label>
                   <select
                     value={formData.district}
                     onChange={e => {
@@ -513,7 +451,7 @@ export const BuyersView: React.FC<BuyersViewProps> = ({ onNavigate }) => {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-slate-600 font-semibold mb-1">Taluk</label>
+                  <label className="block text-slate-600 font-semibold mb-1">{tx('Taluk', 'வட்டம்')}</label>
                   <select
                     value={formData.taluk}
                     onChange={e =>
@@ -532,11 +470,21 @@ export const BuyersView: React.FC<BuyersViewProps> = ({ onNavigate }) => {
                     ))}
                   </select>
                 </div>
+                <div>
+                  <label className="block text-slate-600 font-semibold mb-1">{tx('Village / Town', 'ஊர் / நகரம்')}</label>
+                  <input
+                    type="text"
+                    placeholder={tx('e.g. Palayamkottai', 'எ.கா. பாளையங்கோட்டை')}
+                    value={formData.village}
+                    onChange={e => setFormData({ ...formData, village: e.target.value })}
+                    className="w-full px-3 py-1.5 rounded-lg border border-slate-300 focus:outline-hidden focus:border-emerald-600"
+                  />
+                </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-200">
                 <div>
-                  <label className="block text-slate-600 font-semibold mb-1">Advance Security Deposit (₹)</label>
+                  <label className="block text-slate-600 font-semibold mb-1">{tx('Advance Security Deposit (₹)', 'முன் வைப்புத்தொகை (₹)')}</label>
                   <input
                     type="number"
                     min={0}
@@ -546,7 +494,7 @@ export const BuyersView: React.FC<BuyersViewProps> = ({ onNavigate }) => {
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-600 font-semibold mb-1">Credit Limit Ceiling (₹)</label>
+                  <label className="block text-slate-600 font-semibold mb-1">{tx('Credit Limit Ceiling (₹)', 'கடன் உச்சவரம்பு (₹)')}</label>
                   <input
                     type="number"
                     min={0}
@@ -569,7 +517,7 @@ export const BuyersView: React.FC<BuyersViewProps> = ({ onNavigate }) => {
                   type="submit"
                   className="px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold transition-all shadow-md shadow-emerald-700/20"
                 >
-                  Save Buyer
+                  {tx('Save Buyer', 'வியாபாரியைச் சேமி')}
                 </button>
               </div>
             </form>
@@ -583,9 +531,9 @@ export const BuyersView: React.FC<BuyersViewProps> = ({ onNavigate }) => {
           <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-[95vw] sm:max-w-2xl max-h-[90vh] overflow-y-auto animate-in fade-in zoom-in-95 duration-150">
             <div className="p-4 bg-slate-900 text-white flex items-center justify-between">
               <div>
-                <h3 className="font-extrabold text-sm">{selectedBuyerLedger.tradeName} - Purchases & Ledger</h3>
+                <h3 className="font-extrabold text-sm">{pick(selectedBuyerLedger.tradeName, selectedBuyerLedger.tradeNameTamil)} - {tx('Buyer Details', 'வியாபாரி விவரம்')}</h3>
                 <p className="text-xs text-slate-400">
-                  Paddle: {selectedBuyerLedger.paddleNumber} • Outstanding: ₹{selectedBuyerLedger.outstandingDues.toLocaleString('en-IN')}
+                  {selectedBuyerLedger.code} • {tx('Paddle', 'டோக்கன்')}: {selectedBuyerLedger.paddleNumber}
                 </p>
               </div>
               <button
@@ -597,28 +545,96 @@ export const BuyersView: React.FC<BuyersViewProps> = ({ onNavigate }) => {
             </div>
 
             <div className="p-4 space-y-3 max-h-[70vh] overflow-y-auto text-xs">
-              <h4 className="font-bold text-slate-800">Purchased Lots in Today's Auction:</h4>
-              {transactions.filter(tx => tx.buyerId === selectedBuyerLedger.id).length === 0 ? (
-                <p className="text-slate-400 italic">No auction lots won today.</p>
+              {(() => {
+                const b = selectedBuyerLedger;
+                const totalLimit = b.depositAmount + b.creditLimit;
+                const ratio = b.outstandingDues / (totalLimit || 1);
+                const available = Math.max(0, totalLimit - b.outstandingDues);
+                const bills = transactions.filter(txn => txn.buyerId === b.id);
+                const purchased = bills.reduce((sum, txn) => sum + txn.buyerTotalBilled, 0);
+                // Bill dates are DD/MM/YYYY, so turn them into sortable YYYYMMDD + time before comparing.
+                const sortKey = (d: string, tm: string) => d.split('/').reverse().join('') + tm;
+                const lastBill = [...bills].sort((x, y) => sortKey(y.date, y.time).localeCompare(sortKey(x.date, x.time)))[0];
+                const row = (label: string, value: React.ReactNode, mono = false) => (
+                  <div className="flex items-start justify-between gap-3 py-1">
+                    <span className="text-slate-500">{label}</span>
+                    <span className={`text-right font-semibold text-slate-900 ${mono ? 'font-mono' : ''}`}>{value}</span>
+                  </div>
+                );
+                return (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                      <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500 mb-1">{tx('Contact', 'தொடர்பு')}</div>
+                      {row(tx('Person', 'நபர்'), b.name || '—')}
+                      {row(tx('Mobile', 'கைபேசி'), b.mobile || '—', true)}
+                      {row(tx('Place', 'இடம்'), b.village ? `${b.village}, ${b.city}` : b.city || '—')}
+                      {row(tx('Since', 'பதிவு'), b.createdAt ? new Date(b.createdAt).toLocaleDateString('en-GB') : '—', true)}
+                    </div>
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="text-[10px] font-bold uppercase tracking-wide text-slate-500">{tx('Credit', 'கடன்')}</span>
+                        {ratio >= 1.0 ? (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-800 border border-red-300">
+                            <ShieldAlert className="w-3 h-3" />
+                            {t('blocked')}
+                          </span>
+                        ) : ratio >= 0.8 ? (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                            <AlertTriangle className="w-3 h-3" />
+                            {t('warning')}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-green-100 text-green-800 border border-green-300">
+                            <ShieldCheck className="w-3 h-3" />
+                            {t('safe')}
+                          </span>
+                        )}
+                      </div>
+                      {row(tx('Deposit', 'வைப்புத்தொகை'), `₹${b.depositAmount.toLocaleString('en-IN')}`, true)}
+                      {row(tx('Credit limit', 'கடன் வரம்பு'), `₹${b.creditLimit.toLocaleString('en-IN')}`, true)}
+                      {row(tx('Outstanding', 'நிலுவை'), <span className="text-red-700">₹{b.outstandingDues.toLocaleString('en-IN')}</span>, true)}
+                      {row(tx('Available', 'மீதமுள்ள வரம்பு'), <span className="text-emerald-700">₹{available.toLocaleString('en-IN')}</span>, true)}
+                      <div className="mt-1.5 h-1.5 rounded-full bg-slate-200 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full ${ratio >= 1 ? 'bg-red-500' : ratio >= 0.8 ? 'bg-amber-500' : 'bg-emerald-500'}`}
+                          style={{ width: `${Math.min(100, ratio * 100)}%` }}
+                        />
+                      </div>
+                      <div className="mt-0.5 text-[10px] text-slate-500">{tx(`${Math.round(ratio * 100)}% of limit used`, `வரம்பில் ${Math.round(ratio * 100)}% பயன்பாடு`)}</div>
+                    </div>
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                      <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500 mb-1">{tx('Purchases', 'கொள்முதல்')}</div>
+                      {row(tx('Bills', 'பில்கள்'), bills.length, true)}
+                      {row(tx('Total purchased', 'மொத்த கொள்முதல்'), `₹${purchased.toLocaleString('en-IN')}`, true)}
+                      {row(tx('Units bought', 'வாங்கிய அளவு'), bills.reduce((sum, txn) => sum + txn.quantity, 0).toLocaleString('en-IN'), true)}
+                      {row(tx('Last purchase', 'கடைசி கொள்முதல்'), lastBill ? lastBill.date : '—', true)}
+                    </div>
+                  </div>
+                );
+              })()}
+
+              <h4 className="font-bold text-slate-800 pt-2 border-t border-slate-200">{tx('Auction Purchases:', 'ஏல கொள்முதல்கள்:')}</h4>
+              {transactions.filter(txn => txn.buyerId === selectedBuyerLedger.id).length === 0 ? (
+                <p className="text-slate-400 italic">{tx('No auction purchases yet.', 'இன்னும் ஏல கொள்முதல் இல்லை.')}</p>
               ) : (
                 transactions
-                  .filter(tx => tx.buyerId === selectedBuyerLedger.id)
-                  .map(tx => (
+                  .filter(txn => txn.buyerId === selectedBuyerLedger.id)
+                  .map(txn => (
                     <div
-                      key={tx.id}
+                      key={txn.id}
                       className="p-3 rounded-lg border border-slate-200 bg-slate-50 flex items-center justify-between"
                     >
                       <div>
-                        <div className="font-bold text-slate-900">{tx.chitNumber} • {tx.productName}</div>
+                        <div className="font-bold text-slate-900">{txn.chitNumber} • {pick(txn.productName, txn.productNameTamil)}</div>
                         <div className="text-[11px] text-slate-500">
-                          {tx.quantity} {tx.unit} @ ₹{tx.ratePerUnit}/{tx.unit} • Farmer: {tx.sellerName}
+                          {txn.date} • {txn.quantity} {lu(txn.unit)} • {tx('Farmer', 'விவசாயி')}: {txn.sellerName}
                         </div>
                       </div>
                       <div className="text-right">
                         <div className="font-bold font-mono text-slate-900">
-                          ₹{tx.buyerTotalBilled.toLocaleString('en-IN')}
+                          ₹{txn.buyerTotalBilled.toLocaleString('en-IN')}
                         </div>
-                        <div className="text-[10px] text-emerald-700 font-bold">Gate Pass Issued</div>
+                        <div className="text-[10px] text-emerald-700 font-bold">{tx('Gate Pass Issued', 'கேட் பாஸ் வழங்கப்பட்டது')}</div>
                       </div>
                     </div>
                   ))
@@ -635,7 +651,7 @@ export const BuyersView: React.FC<BuyersViewProps> = ({ onNavigate }) => {
             <div className="p-4 bg-green-700 text-white flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <MessageSquare className="w-5 h-5" />
-                <h3 className="font-extrabold text-sm">Send WhatsApp Statement</h3>
+                <h3 className="font-extrabold text-sm">{tx('Send WhatsApp Statement', 'வாட்ஸ்அப் கணக்கு அறிக்கை அனுப்புக')}</h3>
               </div>
               <button
                 onClick={() => setWhatsAppBuyer(null)}
@@ -647,19 +663,21 @@ export const BuyersView: React.FC<BuyersViewProps> = ({ onNavigate }) => {
 
             <div className="p-5 space-y-4 text-xs">
               <div className="p-3 bg-green-50 rounded-xl border border-green-200 font-mono text-[11px] text-green-950 space-y-2">
-                <p className="font-bold">வணக்கம் {whatsAppBuyer.tradeName},</p>
-                <p>
-                  உங்கள் இன்றைய கொள்முதல் மற்றும் பாக்கி விவரம்:
-                  <br />
-                  டோக்கன் எண்: {whatsAppBuyer.paddleNumber}
-                  <br />
-                  மொத்த பாக்கி: <strong>₹{whatsAppBuyer.outstandingDues.toLocaleString('en-IN')}</strong>
+                <p className="font-bold">
+                  {tx('Hello', 'வணக்கம்')} {pick(whatsAppBuyer.tradeName, whatsAppBuyer.tradeNameTamil)},
                 </p>
-                <p>உடனடி பட்டுவாடா செய்யுமாறு கேட்டுக்கொள்கிறோம். - கேவிஎஸ் கமிஷன் மண்டி.</p>
+                <p>
+                  {tx("Your today's purchase and balance details:", 'உங்கள் இன்றைய கொள்முதல் மற்றும் பாக்கி விவரம்:')}
+                  <br />
+                  {tx('Token No.', 'டோக்கன் எண்')}: {whatsAppBuyer.paddleNumber}
+                  <br />
+                  {tx('Total Balance', 'மொத்த பாக்கி')}: <strong>₹{whatsAppBuyer.outstandingDues.toLocaleString('en-IN')}</strong>
+                </p>
+                <p>{tx('Kindly arrange immediate payment. - KVS Commission Mandi.', 'உடனடி பட்டுவாடா செய்யுமாறு கேட்டுக்கொள்கிறோம். - கேவிஎஸ் கமிஷன் மண்டி.')}</p>
               </div>
 
               <div className="text-slate-500 text-[11px]">
-                To: <span className="font-mono font-bold text-slate-800">+91 {whatsAppBuyer.mobile}</span>
+                {tx('To', 'பெறுநர்')}: <span className="font-mono font-bold text-slate-800">+91 {whatsAppBuyer.mobile}</span>
               </div>
 
               <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
@@ -667,17 +685,17 @@ export const BuyersView: React.FC<BuyersViewProps> = ({ onNavigate }) => {
                   onClick={() => setWhatsAppBuyer(null)}
                   className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold"
                 >
-                  Close
+                  {tx('Close', 'மூடு')}
                 </button>
                 <button
                   onClick={() => {
-                    alert(`WhatsApp statement dispatched to ${whatsAppBuyer.mobile}!`);
+                    alert(tx(`WhatsApp statement dispatched to ${whatsAppBuyer.mobile}!`, `${whatsAppBuyer.mobile} எண்ணுக்கு வாட்ஸ்அப் அறிக்கை அனுப்பப்பட்டது!`));
                     setWhatsAppBuyer(null);
                   }}
                   className="px-4 py-2 rounded-xl bg-green-600 hover:bg-green-700 text-white font-bold flex items-center gap-1.5 shadow-md shadow-green-600/20"
                 >
                   <MessageSquare className="w-3.5 h-3.5" />
-                  <span>Send Statement</span>
+                  <span>{tx('Send Statement', 'அறிக்கை அனுப்பு')}</span>
                 </button>
               </div>
             </div>

@@ -33,6 +33,8 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
   const {
     t,
     language,
+    tx,
+    pick,
     profile,
     ledgerEntries,
     sellers,
@@ -78,6 +80,55 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
   const [expenseFromAccount, setExpenseFromAccount] = useState('Cash Drawer');
   const [expenseMode, setExpenseMode] = useState<PaymentMode>('Cash');
   const [expenseRemarks, setExpenseRemarks] = useState('');
+
+  // Display label helpers (UI only — stored values stay unchanged)
+  const partyTypeLabel = (p: LedgerEntry['partyType']): string => {
+    switch (p) {
+      case 'Farmer': return tx('Farmer', 'விவசாயி');
+      case 'Buyer': return tx('Buyer', 'வியாபாரி');
+      case 'Mandi': return tx('Mandi', 'மண்டி');
+      case 'Staff': return tx('Staff', 'பணியாளர்');
+      case 'Expense': return tx('Expense', 'செலவு');
+      default: return p;
+    }
+  };
+
+  const entryTypeLabel = (type: LedgerEntry['type']): string => {
+    switch (type) {
+      case 'AUCTION_SALE': return tx('Auction Sale', 'ஏல விற்பனை');
+      case 'FARMER_PAYOUT': return tx('Farmer Payout', 'விவசாயி பட்டுவாடா');
+      case 'BUYER_COLLECTION': return tx('Buyer Collection', 'வியாபாரி வசூல்');
+      case 'COMMISSION_INCOME': return tx('Commission Income', 'கமிஷன் வருவாய்');
+      case 'SERVICE_FEE': return tx('Service Fee', 'சேவை கட்டணம்');
+      case 'EXPENSE_PAYMENT': return tx('Expense Payment', 'செலவு செலுத்துதல்');
+      case 'STAFF_ADVANCE': return tx('Staff Advance', 'பணியாளர் முன்பணம்');
+      case 'SALARY_PAYOUT': return tx('Salary Payout', 'சம்பளம் வழங்கல்');
+      default: return String(type).replace('_', ' ');
+    }
+  };
+
+  const paymentModeLabel = (mode: PaymentMode): string => {
+    switch (mode) {
+      case 'Cash': return tx('Cash', 'ரொக்கம்');
+      case 'Bank Transfer': return tx('Bank Transfer', 'வங்கி பரிமாற்றம்');
+      case 'UPI / GPay': return 'UPI / GPay';
+      case 'Cheque': return tx('Cheque', 'காசோலை');
+      case 'Credit': return tx('Credit', 'கடன்');
+      default: return mode;
+    }
+  };
+
+  const partyDisplayName = (entry: LedgerEntry): string => {
+    if (entry.partyId && entry.partyType === 'Farmer') {
+      const s = sellers.find(sel => sel.id === entry.partyId);
+      return pick(entry.partyName, s?.nameTamil);
+    }
+    if (entry.partyId && entry.partyType === 'Buyer') {
+      const b = buyers.find(buy => buy.id === entry.partyId);
+      return pick(entry.partyName, b?.tradeNameTamil);
+    }
+    return entry.partyName;
+  };
 
   // Filtered Ledger entries
   const filteredEntries = useMemo(() => {
@@ -247,7 +298,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
             className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition-all cursor-pointer"
           >
             <Download className="w-4 h-4" />
-            <span>{language === 'ta' ? 'எக்செல் (CSV)' : 'CSV'}</span>
+            <span>{tx('CSV', 'CSV பதிவிறக்கம்')}</span>
           </button>
 
           <button
@@ -266,7 +317,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
         <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
-              {language === 'ta' ? 'மொத்த வரவு (Inflow)' : 'Total Inflow (Collections)'}
+              {tx('Total Inflow (Collections)', 'மொத்த வரவு')}
             </span>
             <div className="w-8 h-8 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 flex items-center justify-center">
               <ArrowDownLeft className="w-4 h-4" />
@@ -284,7 +335,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
         <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
-              {language === 'ta' ? 'மொத்த பற்று (Outflow)' : 'Total Outflow (Disbursals)'}
+              {tx('Total Outflow (Disbursals)', 'மொத்த பற்று')}
             </span>
             <div className="w-8 h-8 rounded-xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 flex items-center justify-center">
               <ArrowUpRight className="w-4 h-4" />
@@ -330,7 +381,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
             ₹{totalFarmerPayables.toLocaleString('en-IN')}
           </div>
           <div className="mt-1 text-[11px] text-slate-400">
-            {sellers.filter(s => s.payoutBalance > 0).length} {language === 'ta' ? 'விவசாயிகள் பட்டி பாக்கி' : 'farmers pending payout'}
+            {sellers.filter(s => s.payoutBalance > 0).length} {tx('farmers pending payout', 'விவசாயிகளுக்கு பட்டி பாக்கி')}
           </div>
         </div>
       </div>
@@ -369,7 +420,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
           }`}
         >
           <User className="w-3.5 h-3.5" />
-          <span>{language === 'ta' ? 'விவசாயி கணக்கு ஏடு (Seller Ledger)' : 'Seller (Farmer) Ledger'}</span>
+          <span>{tx('Seller (Farmer) Ledger', 'விவசாயி பேரேடு')}</span>
           <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-white/20">
             {ledgerEntries.filter(e => e.partyType === 'Farmer').length}
           </span>
@@ -388,7 +439,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
           }`}
         >
           <Building2 className="w-3.5 h-3.5" />
-          <span>{language === 'ta' ? 'வியாபாரி கணக்கு ஏடு (Buyer Ledger)' : 'Buyer (Trader) Ledger'}</span>
+          <span>{tx('Buyer (Trader) Ledger', 'வியாபாரி பேரேடு')}</span>
           <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-white/20">
             {ledgerEntries.filter(e => e.partyType === 'Buyer').length}
           </span>
@@ -407,7 +458,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
           }`}
         >
           <TrendingUp className="w-3.5 h-3.5" />
-          <span>{language === 'ta' ? 'முகவர் வருவாய் ஏடு (Agent Ledger)' : 'Agent (Mandi P&L) Ledger'}</span>
+          <span>{tx('Agent (Mandi P&L) Ledger', 'முகவர் (மண்டி லாப-நஷ்ட) பேரேடு')}</span>
           <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-white/20">
             {ledgerEntries.filter(e => e.partyType === 'Mandi' || e.partyType === 'Expense').length}
           </span>
@@ -449,10 +500,10 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
               onChange={e => setSelectedPartyId(e.target.value)}
               className="px-3 py-2 text-xs rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 font-bold focus:outline-none focus:ring-2 focus:ring-amber-500 cursor-pointer"
             >
-              <option value="ALL">{language === 'ta' ? 'அனைத்து விவசாயிகள் (All Farmers)' : 'All Farmers / Sellers'}</option>
+              <option value="ALL">{tx('All Farmers / Sellers', 'அனைத்து விவசாயிகள்')}</option>
               {sellers.map(s => (
                 <option key={s.id} value={s.id}>
-                  {s.name} ({s.village})
+                  {pick(s.name, s.nameTamil)} ({s.village})
                 </option>
               ))}
             </select>
@@ -464,10 +515,10 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
               onChange={e => setSelectedPartyId(e.target.value)}
               className="px-3 py-2 text-xs rounded-xl border border-blue-300 dark:border-blue-700 bg-blue-50 dark:bg-blue-950/40 text-blue-900 dark:text-blue-200 font-bold focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
             >
-              <option value="ALL">{language === 'ta' ? 'அனைத்து வியாபாரிகள் (All Buyers)' : 'All Buyers'}</option>
+              <option value="ALL">{tx('All Buyers', 'அனைத்து வியாபாரிகள்')}</option>
               {buyers.map(b => (
                 <option key={b.id} value={b.id}>
-                  [{b.paddleNumber}] {b.tradeName}
+                  [{b.paddleNumber}] {pick(b.tradeName, b.tradeNameTamil)}
                 </option>
               ))}
             </select>
@@ -478,12 +529,12 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
             onChange={e => setAccountFilter(e.target.value as any)}
             className="px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"
           >
-            <option value="ALL">{language === 'ta' ? 'அனைத்து கணக்குகளும் (All Accounts)' : 'All Accounts'}</option>
-            <option value="Farmer">{language === 'ta' ? 'விவசாயி கணக்கு (Farmers)' : 'Farmers (Sellers)'}</option>
-            <option value="Buyer">{language === 'ta' ? 'வியாபாரி கணக்கு (Traders)' : 'Traders (Buyers)'}</option>
-            <option value="Mandi">{language === 'ta' ? 'மண்டி கமிஷன் (Mandi)' : 'Mandi Revenue'}</option>
-            <option value="Expense">{language === 'ta' ? 'நிர்வாக செலவுகள் (Expenses)' : 'Mandi Expenses'}</option>
-            <option value="Staff">{language === 'ta' ? 'பணியாளர் (Staff/Advances)' : 'Staff Suite'}</option>
+            <option value="ALL">{tx('All Accounts', 'அனைத்து கணக்குகளும்')}</option>
+            <option value="Farmer">{tx('Farmers (Sellers)', 'விவசாயி கணக்கு')}</option>
+            <option value="Buyer">{tx('Traders (Buyers)', 'வியாபாரி கணக்கு')}</option>
+            <option value="Mandi">{tx('Mandi Revenue', 'மண்டி கமிஷன் வருவாய்')}</option>
+            <option value="Expense">{tx('Mandi Expenses', 'நிர்வாக செலவுகள்')}</option>
+            <option value="Staff">{tx('Staff Suite', 'பணியாளர் / முன்பணம்')}</option>
           </select>
 
           {/* Payment Mode Filter */}
@@ -493,11 +544,11 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
             className="px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"
           >
             <option value="ALL">{language === 'ta' ? 'அனைத்து செலுத்து முறைகள்' : 'All Payment Modes'}</option>
-            <option value="Cash">{language === 'ta' ? 'ரொக்கம் (Cash)' : 'Cash'}</option>
-            <option value="Bank Transfer">{language === 'ta' ? 'வங்கி பரிமாற்றம் (Bank)' : 'Bank Transfer'}</option>
-            <option value="UPI / GPay">{language === 'ta' ? 'UPI / GPay' : 'UPI / GPay'}</option>
-            <option value="Cheque">{language === 'ta' ? 'காசோலை (Cheque)' : 'Cheque'}</option>
-            <option value="Credit">{language === 'ta' ? 'கடன் வரவு (Credit)' : 'Credit Ledger'}</option>
+            <option value="Cash">{tx('Cash', 'ரொக்கம்')}</option>
+            <option value="Bank Transfer">{tx('Bank Transfer', 'வங்கி பரிமாற்றம்')}</option>
+            <option value="UPI / GPay">UPI / GPay</option>
+            <option value="Cheque">{tx('Cheque', 'காசோலை')}</option>
+            <option value="Credit">{tx('Credit Ledger', 'கடன் கணக்கு')}</option>
           </select>
 
           {/* Reset Filters */}
@@ -540,9 +591,9 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
                 <th className="py-3 px-4">{language === 'ta' ? 'தேதி & நேரம்' : 'Date / Time'}</th>
                 <th className="py-3 px-4">{language === 'ta' ? 'கணக்கு / பார்ட்டி' : 'Account / Party'}</th>
                 <th className="py-3 px-4">{language === 'ta' ? 'வகை' : 'Voucher Type'}</th>
-                <th className="py-3 px-4 text-right text-rose-600">{language === 'ta' ? 'பற்று (Debit ₹)' : 'Debit (₹)'}</th>
-                <th className="py-3 px-4 text-right text-emerald-600">{language === 'ta' ? 'வரவு (Credit ₹)' : 'Credit (₹)'}</th>
-                <th className="py-3 px-4 text-right">{language === 'ta' ? 'இருப்பு (Balance ₹)' : 'Balance (₹)'}</th>
+                <th className="py-3 px-4 text-right text-rose-600">{tx('Debit (₹)', 'பற்று (₹)')}</th>
+                <th className="py-3 px-4 text-right text-emerald-600">{tx('Credit (₹)', 'வரவு (₹)')}</th>
+                <th className="py-3 px-4 text-right">{tx('Balance (₹)', 'இருப்பு (₹)')}</th>
                 <th className="py-3 px-4">{language === 'ta' ? 'செலுத்து முறை' : 'Mode'}</th>
                 <th className="py-3 px-4">{language === 'ta' ? 'குறிப்பு & விவரம்' : 'Narration / Remarks'}</th>
               </tr>
@@ -575,7 +626,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
                     {/* Account / Party */}
                     <td className="py-3 px-4">
                       <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                        <span>{entry.partyName}</span>
+                        <span>{partyDisplayName(entry)}</span>
                         {entry.partyCode && (
                           <span className="px-1.5 py-0.2 rounded-sm bg-slate-100 dark:bg-slate-800 text-[10px] font-mono text-slate-500">
                             {entry.partyCode}
@@ -596,8 +647,8 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
                                     : 'bg-blue-500'
                           }`}
                         />
-                        <span>{entry.partyType}</span>
-                        {entry.referenceNo && <span>• Ref: {entry.referenceNo}</span>}
+                        <span>{partyTypeLabel(entry.partyType)}</span>
+                        {entry.referenceNo && <span>• {tx('Ref', 'குறிப்பு எண்')}: {entry.referenceNo}</span>}
                       </div>
                     </td>
 
@@ -618,7 +669,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
                                     : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
                         }`}
                       >
-                        {entry.type.replace('_', ' ')}
+                        {entryTypeLabel(entry.type)}
                       </span>
                     </td>
 
@@ -640,13 +691,13 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
                     {/* Mode */}
                     <td className="py-3 px-4 whitespace-nowrap">
                       <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[11px] font-medium">
-                        {entry.paymentMode}
+                        {paymentModeLabel(entry.paymentMode)}
                       </span>
                     </td>
 
                     {/* Narration */}
                     <td className="py-3 px-4 max-w-xs text-slate-600 dark:text-slate-400 text-xs">
-                      <div>{language === 'ta' && entry.narrationTamil ? entry.narrationTamil : entry.narration}</div>
+                      <div>{pick(entry.narration, entry.narrationTamil)}</div>
                     </td>
                   </tr>
                 ))
@@ -677,7 +728,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
             <form onSubmit={handleFarmerPayoutSubmit} className="mt-4 space-y-4">
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  {language === 'ta' ? 'விவசாயி தேர்வு (Select Farmer)' : 'Select Farmer'}
+                  {tx('Select Farmer', 'விவசாயியைத் தேர்வு செய்க')}
                 </label>
                 <select
                   value={payoutSellerId}
@@ -690,21 +741,21 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
                 >
                   {sellers.map(s => (
                     <option key={s.id} value={s.id}>
-                      {s.name} ({s.village}) — Pending: ₹{s.payoutBalance.toLocaleString('en-IN')}
+                      {pick(s.name, s.nameTamil)} ({s.village}) — {tx('Pending', 'நிலுவை')}: ₹{s.payoutBalance.toLocaleString('en-IN')}
                     </option>
                   ))}
                 </select>
                 {selectedSeller && (
                   <div className="mt-1 flex items-center justify-between text-[11px] text-slate-500">
-                    <span>A/c: {selectedSeller.bankDetails.bankName || 'Cash Payout'}</span>
-                    <span className="font-bold text-amber-600">Pending: ₹{selectedSeller.payoutBalance.toLocaleString('en-IN')}</span>
+                    <span>{tx('A/c', 'கணக்கு')}: {selectedSeller.bankDetails.bankName || tx('Cash Payout', 'ரொக்க பட்டுவாடா')}</span>
+                    <span className="font-bold text-amber-600">{tx('Pending', 'நிலுவை')}: ₹{selectedSeller.payoutBalance.toLocaleString('en-IN')}</span>
                   </div>
                 )}
               </div>
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  {language === 'ta' ? 'செலுத்தும் தொகை (Amount ₹)' : 'Payout Amount (₹)'}
+                  {tx('Payout Amount (₹)', 'செலுத்தும் தொகை (₹)')}
                 </label>
                 <div className="relative">
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 font-bold text-slate-400">₹</span>
@@ -723,17 +774,17 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    {language === 'ta' ? 'செலுத்து முறை (Mode)' : 'Payment Mode'}
+                    {tx('Payment Mode', 'செலுத்து முறை')}
                   </label>
                   <select
                     value={payoutMode}
                     onChange={e => setPayoutMode(e.target.value as PaymentMode)}
                     className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-bold"
                   >
-                    <option value="Cash">Cash (ரொக்கம்)</option>
-                    <option value="Bank Transfer">Bank Transfer (NEFT/IMPS)</option>
+                    <option value="Cash">{tx('Cash', 'ரொக்கம்')}</option>
+                    <option value="Bank Transfer">{tx('Bank Transfer (NEFT/IMPS)', 'வங்கி பரிமாற்றம் (NEFT/IMPS)')}</option>
                     <option value="UPI / GPay">UPI / GPay</option>
-                    <option value="Cheque">Cheque (காசோலை)</option>
+                    <option value="Cheque">{tx('Cheque', 'காசோலை')}</option>
                   </select>
                 </div>
 
@@ -745,7 +796,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
                     type="text"
                     value={payoutRef}
                     onChange={e => setPayoutRef(e.target.value)}
-                    placeholder="e.g. UTR-98214"
+                    placeholder={tx('e.g. UTR-98214', 'எ.கா. UTR-98214')}
                     className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
                   />
                 </div>
@@ -753,13 +804,13 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  {language === 'ta' ? 'குறிப்பு (Remarks)' : 'Narration / Remarks'}
+                  {tx('Narration / Remarks', 'விவரம் / குறிப்பு')}
                 </label>
                 <input
                   type="text"
                   value={payoutRemarks}
                   onChange={e => setPayoutRemarks(e.target.value)}
-                  placeholder="e.g. Cleared settlement for Poovan lots"
+                  placeholder={tx('e.g. Cleared settlement for Poovan lots', 'எ.கா. பூவன் லாட்டுகளுக்கான பட்டி தீர்வு')}
                   className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
                 />
               </div>
@@ -805,7 +856,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
             <form onSubmit={handleBuyerReceiptSubmit} className="mt-4 space-y-4">
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  {language === 'ta' ? 'வியாபாரி தேர்வு (Select Trader)' : 'Select Trader'}
+                  {tx('Select Trader', 'வியாபாரியைத் தேர்வு செய்க')}
                 </label>
                 <select
                   value={receiptBuyerId}
@@ -818,21 +869,21 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
                 >
                   {buyers.map(b => (
                     <option key={b.id} value={b.id}>
-                      {b.tradeName} [{b.paddleNumber}] — Dues: ₹{b.outstandingDues.toLocaleString('en-IN')}
+                      {pick(b.tradeName, b.tradeNameTamil)} [{b.paddleNumber}] — {tx('Dues', 'பாக்கி')}: ₹{b.outstandingDues.toLocaleString('en-IN')}
                     </option>
                   ))}
                 </select>
                 {selectedBuyer && (
                   <div className="mt-1 flex items-center justify-between text-[11px] text-slate-500">
-                    <span>Deposit: ₹{selectedBuyer.depositAmount.toLocaleString('en-IN')}</span>
-                    <span className="font-bold text-emerald-600">Dues: ₹{selectedBuyer.outstandingDues.toLocaleString('en-IN')}</span>
+                    <span>{tx('Deposit', 'வைப்புத்தொகை')}: ₹{selectedBuyer.depositAmount.toLocaleString('en-IN')}</span>
+                    <span className="font-bold text-emerald-600">{tx('Dues', 'பாக்கி')}: ₹{selectedBuyer.outstandingDues.toLocaleString('en-IN')}</span>
                   </div>
                 )}
               </div>
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  {language === 'ta' ? 'வசூல் தொகை (Amount ₹)' : 'Received Amount (₹)'}
+                  {tx('Received Amount (₹)', 'வசூல் தொகை (₹)')}
                 </label>
                 <div className="relative">
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 font-bold text-slate-400">₹</span>
@@ -850,7 +901,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    {language === 'ta' ? 'செலுத்து முறை (Mode)' : 'Payment Mode'}
+                    {tx('Payment Mode', 'செலுத்து முறை')}
                   </label>
                   <select
                     value={receiptMode}
@@ -858,9 +909,9 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
                     className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-bold"
                   >
                     <option value="UPI / GPay">UPI / GPay / PhonePe</option>
-                    <option value="Bank Transfer">Bank Transfer (NEFT/RTGS)</option>
-                    <option value="Cash">Cash (ரொக்கம்)</option>
-                    <option value="Cheque">Cheque (காசோலை)</option>
+                    <option value="Bank Transfer">{tx('Bank Transfer (NEFT/RTGS)', 'வங்கி பரிமாற்றம் (NEFT/RTGS)')}</option>
+                    <option value="Cash">{tx('Cash', 'ரொக்கம்')}</option>
+                    <option value="Cheque">{tx('Cheque', 'காசோலை')}</option>
                   </select>
                 </div>
 
@@ -872,7 +923,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
                     type="text"
                     value={receiptRef}
                     onChange={e => setReceiptRef(e.target.value)}
-                    placeholder="e.g. UPI-9843-12"
+                    placeholder={tx('e.g. UPI-9843-12', 'எ.கா. UPI-9843-12')}
                     className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
                   />
                 </div>
@@ -880,13 +931,13 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  {language === 'ta' ? 'குறிப்பு (Remarks)' : 'Narration / Remarks'}
+                  {tx('Narration / Remarks', 'விவரம் / குறிப்பு')}
                 </label>
                 <input
                   type="text"
                   value={receiptRemarks}
                   onChange={e => setReceiptRemarks(e.target.value)}
-                  placeholder="e.g. Floor auction dues clearance"
+                  placeholder={tx('e.g. Floor auction dues clearance', 'எ.கா. ஏல பாக்கி தீர்வு')}
                   className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
                 />
               </div>
@@ -932,28 +983,28 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
             <form onSubmit={handleMandiExpenseSubmit} className="mt-4 space-y-4">
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  {language === 'ta' ? 'செலவு பிரிவு (Expense Category)' : 'Expense Category'}
+                  {tx('Expense Category', 'செலவு வகை')}
                 </label>
                 <select
                   value={expenseCategory}
                   onChange={e => setExpenseCategory(e.target.value as any)}
                   className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-bold"
                 >
-                  <option value="Coolie & Labor">Coolie & Labor (சுமை & எடை கூலி)</option>
-                  <option value="Electricity & Water">Electricity & Water (மின்சாரம் & குடிநீர்)</option>
-                  <option value="Platform Maintenance">Platform & Shed Maintenance (மண்டி பராமரிப்பு)</option>
-                  <option value="Tea & Refreshment">Tea & Refreshment (தேநீர் & சிற்றுண்டி)</option>
-                  <option value="Stationery & Printing">Stationery & Printing (ரசீது அச்சு)</option>
-                  <option value="Fuel & Transport">Fuel & Transport (எரிபொருள் & போக்குவரத்து)</option>
-                  <option value="License & Statutory">License & Statutory (உரிம கட்டணம்)</option>
-                  <option value="Other">Other (இதர செலவு)</option>
+                  <option value="Coolie & Labor">{tx('Coolie & Labor', 'சுமை & எடை கூலி')}</option>
+                  <option value="Electricity & Water">{tx('Electricity & Water', 'மின்சாரம் & குடிநீர்')}</option>
+                  <option value="Platform Maintenance">{tx('Platform & Shed Maintenance', 'மண்டி பராமரிப்பு')}</option>
+                  <option value="Tea & Refreshment">{tx('Tea & Refreshment', 'தேநீர் & சிற்றுண்டி')}</option>
+                  <option value="Stationery & Printing">{tx('Stationery & Printing', 'எழுதுபொருள் & ரசீது அச்சு')}</option>
+                  <option value="Fuel & Transport">{tx('Fuel & Transport', 'எரிபொருள் & போக்குவரத்து')}</option>
+                  <option value="License & Statutory">{tx('License & Statutory', 'உரிமம் & சட்டப்பூர்வ கட்டணம்')}</option>
+                  <option value="Other">{tx('Other', 'இதர செலவு')}</option>
                 </select>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    {language === 'ta' ? 'செலவு தொகை (Amount ₹)' : 'Amount (₹)'}
+                    {tx('Amount (₹)', 'செலவு தொகை (₹)')}
                   </label>
                   <div className="relative">
                     <span className="absolute left-3 top-1/2 -translate-y-1/2 font-bold text-slate-400">₹</span>
@@ -970,15 +1021,15 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    {language === 'ta' ? 'செலுத்து முறை (Mode)' : 'Payment Mode'}
+                    {tx('Payment Mode', 'செலுத்து முறை')}
                   </label>
                   <select
                     value={expenseMode}
                     onChange={e => setExpenseMode(e.target.value as PaymentMode)}
                     className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-bold"
                   >
-                    <option value="Cash">Cash Drawer (ரொக்கம்)</option>
-                    <option value="Bank Transfer">Bank Transfer (HDFC/Axis)</option>
+                    <option value="Cash">{tx('Cash Drawer', 'ரொக்கப் பெட்டி')}</option>
+                    <option value="Bank Transfer">{tx('Bank Transfer (HDFC/Axis)', 'வங்கி பரிமாற்றம் (HDFC/Axis)')}</option>
                     <option value="UPI / GPay">UPI / GPay</option>
                   </select>
                 </div>
@@ -986,26 +1037,26 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  {language === 'ta' ? 'பெறுபவர் பெயர் (Paid To)' : 'Paid To (Person / Vendor)'}
+                  {tx('Paid To (Person / Vendor)', 'பெறுபவர் பெயர்')}
                 </label>
                 <input
                   type="text"
                   value={expensePaidTo}
                   onChange={e => setExpensePaidTo(e.target.value)}
-                  placeholder="e.g. Nayinarkulam Porter Gang"
+                  placeholder={tx('e.g. Nayinarkulam Porter Gang', 'எ.கா. நயினார்குளம் சுமைதூக்கும் குழு')}
                   className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  {language === 'ta' ? 'விளக்கம் / குறிப்பு (Remarks)' : 'Remarks'}
+                  {tx('Remarks', 'விளக்கம் / குறிப்பு')}
                 </label>
                 <input
                   type="text"
                   value={expenseRemarks}
                   onChange={e => setExpenseRemarks(e.target.value)}
-                  placeholder="e.g. Weighment scale calibration & bunch handling"
+                  placeholder={tx('e.g. Weighment scale calibration & bunch handling', 'எ.கா. எடை தராசு சரிபார்ப்பு & தார் கையாளுதல்')}
                   className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
                 />
               </div>

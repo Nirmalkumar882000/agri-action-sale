@@ -30,7 +30,7 @@ interface ProfileViewProps {
 }
 
 export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
-  const { profile, updateProfile, activeBranch, setActiveBranch, language, t, addNotification } = useApp();
+  const { profile, updateProfile, activeBranch, setActiveBranch, language, t, tx, addNotification } = useApp();
 
   const [formData, setFormData] = useState<MandiProfile>({ ...profile });
   const [newBranchInput, setNewBranchInput] = useState('');
@@ -58,7 +58,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
     e.preventDefault();
     if (!newBranchInput.trim()) return;
     if (formData.branches.includes(newBranchInput.trim())) {
-      alert('This shed or branch location already exists.');
+      alert(tx('This shed or branch location already exists.', 'இந்த மேடை அல்லது கிளை ஏற்கனவே உள்ளது.'));
       return;
     }
     const updatedBranches = [...formData.branches, newBranchInput.trim()];
@@ -68,7 +68,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
 
   const handleRemoveBranch = (branchToRemove: string) => {
     if (formData.branches.length <= 1) {
-      alert('At least one operating shed must be maintained.');
+      alert(tx('At least one operating shed must be maintained.', 'குறைந்தபட்சம் ஒரு இயங்கும் மேடையாவது இருக்க வேண்டும்.'));
       return;
     }
     const updatedBranches = formData.branches.filter(b => b !== branchToRemove);
@@ -94,9 +94,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
   const handleResetDefaults = () => {
     if (
       confirm(
-        language === 'ta'
-          ? 'தொழில்நுட்ப இயல்புநிலை அமைப்புகளுக்கு மீட்டமைக்கவா (Reset to KVS Defaults)?'
-          : 'Reset all Mandi profile and statutory settings to default KVS values?'
+        tx(
+          'Reset all Mandi profile and statutory settings to default KVS values?',
+          'அனைத்து மண்டி சுயவிவர மற்றும் சட்டப்பூர்வ அமைப்புகளையும் KVS இயல்புநிலை மதிப்புகளுக்கு மீட்டமைக்கவா?'
+        )
       )
     ) {
       const defaultProf: MandiProfile = {
@@ -125,7 +126,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
       };
       setFormData(defaultProf);
       updateProfile(defaultProf);
-      addNotification('Profile Reset', 'Reset to default KVS Traders Mandi profile.', 'info');
+      addNotification(
+        tx('Profile Reset', 'சுயவிவரம் மீட்டமைக்கப்பட்டது'),
+        tx('Reset to default KVS Traders Mandi profile.', 'KVS டிரேடர்ஸ் மண்டியின் இயல்புநிலை சுயவிவரத்திற்கு மீட்டமைக்கப்பட்டது.'),
+        'info'
+      );
     }
   };
 
@@ -152,7 +157,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
                 {language === 'ta' ? 'மண்டி சுயவிவரம் & ஒழுங்குமுறை அமைப்புகள்' : 'Mandi Profile & Statutory Settings'}
               </h1>
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
-                Official APMC Desk
+                {tx('Official APMC Desk', 'அதிகாரப்பூர்வ APMC மேசை')}
               </span>
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
@@ -168,10 +173,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
             type="button"
             onClick={handleResetDefaults}
             className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
-            title="Reset to official KVS defaults"
+            title={tx('Reset to official KVS defaults', 'அதிகாரப்பூர்வ KVS இயல்புநிலைக்கு மீட்டமை')}
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Reset Defaults</span>
+            <span className="hidden sm:inline">{tx('Reset Defaults', 'இயல்புநிலைக்கு மீட்டமை')}</span>
           </button>
 
           <button
@@ -197,7 +202,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
                   : 'Mandi profile & statutory settings successfully saved!'}
               </p>
               <p className="text-[11px] text-emerald-700 dark:text-emerald-300">
-                All POS invoices, KVS A5 Sheets, farmer settlements, and header titles are updated immediately across the system.
+                {tx('All POS invoices, KVS A5 Sheets, farmer settlements, and header titles are updated immediately across the system.', 'அனைத்து POS பில்கள், KVS A5 தாள்கள், விவசாயி பட்டிகள் மற்றும் தலைப்புகள் உடனடியாக புதுப்பிக்கப்பட்டன.')}
               </p>
             </div>
           </div>
@@ -205,7 +210,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
             onClick={() => setSaveSuccess(false)}
             className="text-xs font-bold text-emerald-700 hover:text-emerald-950 dark:hover:text-white px-2 py-1"
           >
-            Dismiss
+            {tx('Dismiss', 'மூடு')}
           </button>
         </div>
       )}
@@ -214,7 +219,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">APMC Mandi License</span>
+            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">{tx('APMC Mandi License', 'APMC மண்டி உரிமம்')}</span>
             <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
           </div>
           <div className="mt-2 font-mono font-black text-sm sm:text-base text-slate-900 dark:text-white truncate">
@@ -222,47 +227,47 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
           </div>
           <div className="flex items-center gap-1.5 mt-1 text-[11px] text-emerald-700 dark:text-emerald-400 font-bold">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-            Verified & Compliant
+            {tx('Verified & Compliant', 'சரிபார்க்கப்பட்டது & இணக்கமானது')}
           </div>
         </div>
 
         <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Operating Shed</span>
+            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">{tx('Operating Shed', 'இயங்கும் மேடை')}</span>
             <Warehouse className="w-4 h-4 text-blue-600 dark:text-blue-400" />
           </div>
           <div className="mt-2 font-black text-sm sm:text-base text-slate-900 dark:text-white truncate">
             {formData.activeBranch.split(' ')[0]}
           </div>
           <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate mt-1">
-            {formData.branches.length} locations configured
+            {formData.branches.length} {tx('locations configured', 'இடங்கள் அமைக்கப்பட்டுள்ளன')}
           </div>
         </div>
 
         <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Default Commission</span>
+            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">{tx('Default Commission', 'இயல்புநிலை கமிஷன்')}</span>
             <Percent className="w-4 h-4 text-amber-600 dark:text-amber-400" />
           </div>
           <div className="mt-2 font-mono font-black text-sm sm:text-base text-amber-600 dark:text-amber-400">
             {formData.defaultCommissionPercent}%
           </div>
           <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-1">
-            Standard Mandi Cut
+            {tx('Standard Mandi Cut', 'நிலையான மண்டி கமிஷன்')}
           </div>
         </div>
 
         <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Coolie + Rent + Cess</span>
+            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">{tx('Coolie + Rent + Cess', 'கூலி + வாடகை + மகிமை')}</span>
             <Coins className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
           </div>
           <div className="mt-2 font-mono font-black text-sm sm:text-base text-slate-900 dark:text-white">
             ₹{formData.defaultCooliePerUnit + formData.defaultRentPerUnit + formData.defaultMagimaiPerUnit}
-            <span className="text-xs font-normal text-slate-400"> / unit</span>
+            <span className="text-xs font-normal text-slate-400"> / {tx('unit', 'அலகு')}</span>
           </div>
           <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-1">
-            ₹{formData.defaultCooliePerUnit} C + ₹{formData.defaultRentPerUnit} R + ₹{formData.defaultMagimaiPerUnit} M
+            ₹{formData.defaultCooliePerUnit} {tx('C', 'கூ')} + ₹{formData.defaultRentPerUnit} {tx('R', 'வா')} + ₹{formData.defaultMagimaiPerUnit} {tx('M', 'ம')}
           </div>
         </div>
       </div>
@@ -285,7 +290,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
                 : 'text-muted-foreground hover:bg-muted hover:text-foreground'
             }`}
           >
-            {language === 'ta' ? tab.labelTa : tab.labelEn}
+            {tx(tab.labelEn, tab.labelTa)}
           </button>
         ))}
       </div>
@@ -303,13 +308,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
                   {language === 'ta' ? 'மண்டி வர்த்தக அடையாள விபரம்' : 'Mandi Business & Firm Identity'}
                 </h2>
               </div>
-              <span className="text-[11px] text-slate-400 font-mono">Prints on POS & A5</span>
+              <span className="text-[11px] text-slate-400 font-mono">{tx('Prints on POS & A5', 'POS & A5 இல் அச்சிடப்படும்')}</span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
               <div>
                 <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Shop Name (English) <span className="text-red-500">*</span>
+                  {tx('Shop Name (English)', 'கடை பெயர் (ஆங்கிலம்)')} <span className="text-red-500">*</span>
                 </label>
                 <input
                   type="text"
@@ -317,13 +322,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
                   value={formData.shopName}
                   onChange={e => setFormData({ ...formData, shopName: e.target.value })}
                   className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 font-bold bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
-                  placeholder="e.g. KVS TRADERS"
+                  placeholder={tx('e.g. KVS TRADERS', 'எ.கா. KVS TRADERS')}
                 />
               </div>
 
               <div>
                 <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Shop Name (Tamil) <span className="text-red-500">*</span>
+                  {tx('Shop Name (Tamil)', 'கடை பெயர் (தமிழ்)')} <span className="text-red-500">*</span>
                 </label>
                 <input
                   type="text"
@@ -331,13 +336,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
                   value={formData.shopNameTamil}
                   onChange={e => setFormData({ ...formData, shopNameTamil: e.target.value })}
                   className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 font-bold font-tamil bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
-                  placeholder="எ.கா. கே.வி.எஸ் டிரேடர்ஸ்"
+                  placeholder={tx('e.g. கே.வி.எஸ் டிரேடர்ஸ்', 'எ.கா. கே.வி.எஸ் டிரேடர்ஸ்')}
                 />
               </div>
 
               <div>
                 <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Tagline / Specialization (English)
+                  {tx('Tagline / Specialization (English)', 'வாசகம் / சிறப்பு (ஆங்கிலம்)')}
                 </label>
                 <input
                   type="text"
@@ -350,7 +355,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
 
               <div>
                 <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Tagline (Tamil)
+                  {tx('Tagline (Tamil)', 'வாசகம் (தமிழ்)')}
                 </label>
                 <input
                   type="text"
@@ -363,7 +368,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
 
               <div>
                 <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Market Yard Location (English)
+                  {tx('Market Yard Location (English)', 'மார்க்கெட் இடம் (ஆங்கிலம்)')}
                 </label>
                 <input
                   type="text"
@@ -376,7 +381,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
 
               <div>
                 <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Market Yard (Tamil)
+                  {tx('Market Yard Location (Tamil)', 'மார்க்கெட் இடம் (தமிழ்)')}
                 </label>
                 <input
                   type="text"
@@ -389,7 +394,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
 
               <div className="sm:col-span-2">
                 <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Full Mandi Address (English)
+                  {tx('Full Mandi Address (English)', 'மண்டியின் முழு முகவரி (ஆங்கிலம்)')}
                 </label>
                 <textarea
                   rows={2}
@@ -402,7 +407,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
 
               <div>
                 <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Primary Mobile / Phone Numbers
+                  {tx('Primary Mobile / Phone Numbers', 'முதன்மை கைபேசி / தொலைபேசி எண்கள்')}
                 </label>
                 <div className="relative">
                   <Phone className="w-3.5 h-3.5 absolute left-3 top-3 text-slate-400" />
@@ -418,7 +423,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
 
               <div>
                 <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Contact / Support Email
+                  {tx('Contact / Support Email', 'தொடர்பு மின்னஞ்சல்')}
                 </label>
                 <div className="relative">
                   <Mail className="w-3.5 h-3.5 absolute left-3 top-3 text-slate-400" />
@@ -447,14 +452,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
                 </h2>
               </div>
               <span className="text-[10px] font-black uppercase text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/60 px-2.5 py-0.5 rounded-full border border-amber-200 dark:border-amber-900">
-                Mandatory for Trade
+                {tx('Mandatory for Trade', 'வணிகத்திற்கு கட்டாயம்')}
               </span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
               <div>
                 <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  APMC Mandi License Number
+                  {tx('APMC Mandi License Number', 'APMC மண்டி உரிம எண்')}
                 </label>
                 <div className="flex gap-2">
                   <input
@@ -469,7 +474,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
                     type="button"
                     onClick={() => handleCopy(formData.mandiLicenseNo, 'lic')}
                     className="px-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 cursor-pointer"
-                    title="Copy License"
+                    title={tx('Copy License', 'உரிம எண்ணை நகலெடு')}
                   >
                     {copiedKey === 'lic' ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
                   </button>
@@ -478,7 +483,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
 
               <div>
                 <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  GSTIN / Goods & Services Tax ID
+                  {tx('GSTIN / Goods & Services Tax ID', 'GSTIN / சரக்கு & சேவை வரி எண்')}
                 </label>
                 <div className="flex gap-2">
                   <input
@@ -493,7 +498,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
                     type="button"
                     onClick={() => handleCopy(formData.gstin, 'gstin')}
                     className="px-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 cursor-pointer"
-                    title="Copy GSTIN"
+                    title={tx('Copy GSTIN', 'GSTIN நகலெடு')}
                   >
                     {copiedKey === 'gstin' ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
                   </button>
@@ -514,13 +519,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
                   {language === 'ta' ? 'கமிஷன் & கூலி கட்டண விதிகள்' : 'Mandi Tariff, Commission & Statutory Deductions'}
                 </h2>
               </div>
-              <span className="text-[11px] text-slate-400 font-mono">Deducted from Farmer Patti</span>
+              <span className="text-[11px] text-slate-400 font-mono">{tx('Deducted from Farmer Patti', 'விவசாயி பட்டியில் பிடித்தம்')}</span>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
               <div>
                 <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Commission %
+                  {tx('Commission %', 'கமிஷன் %')}
                 </label>
                 <div className="relative">
                   <input
@@ -535,12 +540,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
                   />
                   <span className="absolute right-3 top-2.5 font-bold text-slate-400">%</span>
                 </div>
-                <span className="text-[10px] text-slate-400 mt-0.5 block">Standard 10% cut</span>
+                <span className="text-[10px] text-slate-400 mt-0.5 block">{tx('Standard 10% cut', 'வழக்கமான 10% கமிஷன்')}</span>
               </div>
 
               <div>
                 <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Coolie / Unit (₹)
+                  {tx('Coolie / Unit (₹)', 'கூலி / அலகு (₹)')}
                 </label>
                 <div className="relative">
                   <span className="absolute left-3 top-2.5 font-bold text-slate-400">₹</span>
@@ -554,12 +559,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
                     className="w-full pl-7 p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 font-mono font-bold bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
                   />
                 </div>
-                <span className="text-[10px] text-slate-400 mt-0.5 block">கூலி per bunch/bundle</span>
+                <span className="text-[10px] text-slate-400 mt-0.5 block">{tx('Coolie per bunch/bundle', 'ஒரு தார்/கட்டுக்கு கூலி')}</span>
               </div>
 
               <div>
                 <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Rent / Unit (₹)
+                  {tx('Rent / Unit (₹)', 'வாடகை / அலகு (₹)')}
                 </label>
                 <div className="relative">
                   <span className="absolute left-3 top-2.5 font-bold text-slate-400">₹</span>
@@ -573,12 +578,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
                     className="w-full pl-7 p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 font-mono font-bold bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
                   />
                 </div>
-                <span className="text-[10px] text-slate-400 mt-0.5 block">வாடகை per unit</span>
+                <span className="text-[10px] text-slate-400 mt-0.5 block">{tx('Rent per unit', 'ஒரு அலகுக்கு வாடகை')}</span>
               </div>
 
               <div>
                 <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Magimai / Unit (₹)
+                  {tx('Magimai / Unit (₹)', 'மகிமை / அலகு (₹)')}
                 </label>
                 <div className="relative">
                   <span className="absolute left-3 top-2.5 font-bold text-slate-400">₹</span>
@@ -592,7 +597,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
                     className="w-full pl-7 p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 font-mono font-bold bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
                   />
                 </div>
-                <span className="text-[10px] text-slate-400 mt-0.5 block">மகிமை charity cess</span>
+                <span className="text-[10px] text-slate-400 mt-0.5 block">{tx('Magimai charity cess', 'மகிமை தர்ம வரி')}</span>
               </div>
             </div>
           </div>
@@ -610,12 +615,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
                   {language === 'ta' ? 'மண்டி ஏல மேடைகள் & கிடங்குகள்' : 'Operating Mandi Sheds & Yard Branches'}
                 </h2>
               </div>
-              <span className="text-[11px] text-slate-400 font-mono">Multi-Branch Support</span>
+              <span className="text-[11px] text-slate-400 font-mono">{tx('Multi-Branch Support', 'பல கிளை ஆதரவு')}</span>
             </div>
 
             <div className="space-y-3">
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                Active Shed for Current Session:
+                {tx('Active Shed for Current Session:', 'தற்போதைய அமர்வுக்கான மேடை:')}
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 {formData.branches.map(branch => {
@@ -646,7 +651,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
                           type="button"
                           onClick={() => handleRemoveBranch(branch)}
                           className="p-1 rounded-md text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/50 transition-colors ml-1 cursor-pointer"
-                          title="Remove Shed"
+                          title={tx('Remove Shed', 'மேடையை நீக்கு')}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -662,7 +667,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
                   type="text"
                   value={newBranchInput}
                   onChange={e => setNewBranchInput(e.target.value)}
-                  placeholder="e.g. South Yard Shed 4 (Express Gate)"
+                  placeholder={tx('e.g. South Yard Shed 4 (Express Gate)', 'எ.கா. தெற்கு யார்டு மேடை 4 (எக்ஸ்பிரஸ் கேட்)')}
                   className="flex-1 p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
                 />
                 <button
@@ -670,7 +675,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
                   className="flex items-center gap-1 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 text-white font-bold text-xs cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
-                  <span>Add Shed</span>
+                  <span>{tx('Add Shed', 'மேடை சேர்')}</span>
                 </button>
               </form>
             </div>
@@ -691,7 +696,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
               <div>
                 <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Settlement Bank & Branch
+                  {tx('Settlement Bank & Branch', 'பட்டுவாடா வங்கி & கிளை')}
                 </label>
                 <input
                   type="text"
@@ -704,7 +709,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
 
               <div>
                 <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Current Account Number
+                  {tx('Current Account Number', 'நடப்புக் கணக்கு எண்')}
                 </label>
                 <input
                   type="text"
@@ -717,7 +722,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
 
               <div>
                 <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  IFSC Code
+                  {tx('IFSC Code', 'IFSC குறியீடு')}
                 </label>
                 <input
                   type="text"
@@ -730,7 +735,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
 
               <div>
                 <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Mandi Official UPI VPA
+                  {tx('Mandi Official UPI VPA', 'மண்டி அதிகாரப்பூர்வ UPI முகவரி')}
                 </label>
                 <div className="relative">
                   <QrCode className="w-3.5 h-3.5 absolute left-3 top-3 text-slate-400" />
@@ -757,22 +762,22 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
               <div className="flex items-center gap-2">
                 <Calculator className="w-5 h-5 text-amber-400" />
                 <h3 className="font-extrabold text-sm text-white">
-                  Live Tariff Simulation
+                  {tx('Live Tariff Simulation', 'நேரடி கட்டண கணக்கீடு')}
                 </h3>
               </div>
               <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                Real-Time
+                {tx('Real-Time', 'நேரலை')}
               </span>
             </div>
 
             <p className="text-[11px] text-emerald-100/80 leading-relaxed">
-              Test how your configured Commission %, Coolie, Rent, and Magimai charges affect a farmer settlement lot right now:
+              {tx('Test how your configured Commission %, Coolie, Rent, and Magimai charges affect a farmer settlement lot right now:', 'அமைக்கப்பட்ட கமிஷன் %, கூலி, வாடகை, மகிமை கட்டணங்கள் ஒரு விவசாயி பட்டியை எவ்வாறு பாதிக்கின்றன என்பதை இப்போதே சோதிக்கவும்:')}
             </p>
 
             <div className="grid grid-cols-2 gap-3 text-xs">
               <div>
                 <label className="text-[10px] text-emerald-200/80 font-bold uppercase block mb-1">
-                  Quantity (Bunches/Bundles):
+                  {tx('Quantity (Bunches/Bundles):', 'அளவு (தார்/கட்டுகள்):')}
                 </label>
                 <input
                   type="number"
@@ -785,7 +790,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
 
               <div>
                 <label className="text-[10px] text-emerald-200/80 font-bold uppercase block mb-1">
-                  Rate per Unit (₹):
+                  {tx('Rate per Unit (₹):', 'ஒரு அலகு விலை (₹):')}
                 </label>
                 <input
                   type="number"
@@ -800,66 +805,66 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
             {/* Simulated Calculations Breakdown */}
             <div className="bg-black/30 p-3.5 rounded-xl border border-emerald-800/50 space-y-2 text-xs font-mono">
               <div className="flex justify-between text-slate-300">
-                <span>Gross Auction Value:</span>
+                <span>{tx('Gross Auction Value:', 'மொத்த ஏல மதிப்பு:')}</span>
                 <span className="font-bold text-white">₹{testGross.toLocaleString('en-IN')}</span>
               </div>
               <div className="flex justify-between text-emerald-300">
-                <span>Commission ({formData.defaultCommissionPercent}%):</span>
+                <span>{tx('Commission', 'கமிஷன்')} ({formData.defaultCommissionPercent}%):</span>
                 <span>- ₹{testCommission.toLocaleString('en-IN')}</span>
               </div>
               <div className="flex justify-between text-emerald-300">
-                <span>Coolie (₹{formData.defaultCooliePerUnit}/unit):</span>
+                <span>{tx('Coolie', 'கூலி')} (₹{formData.defaultCooliePerUnit}/{tx('unit', 'அலகு')}):</span>
                 <span>- ₹{testCoolie.toLocaleString('en-IN')}</span>
               </div>
               <div className="flex justify-between text-emerald-300">
-                <span>Rent (₹{formData.defaultRentPerUnit}/unit):</span>
+                <span>{tx('Rent', 'வாடகை')} (₹{formData.defaultRentPerUnit}/{tx('unit', 'அலகு')}):</span>
                 <span>- ₹{testRent.toLocaleString('en-IN')}</span>
               </div>
               <div className="flex justify-between text-emerald-300">
-                <span>Magimai (₹{formData.defaultMagimaiPerUnit}/unit):</span>
+                <span>{tx('Magimai', 'மகிமை')} (₹{formData.defaultMagimaiPerUnit}/{tx('unit', 'அலகு')}):</span>
                 <span>- ₹{testMagimai.toLocaleString('en-IN')}</span>
               </div>
 
               <div className="border-t border-emerald-700/60 pt-2 flex justify-between font-black text-amber-300 text-sm">
-                <span>Farmer Net Payout:</span>
+                <span>{tx('Farmer Net Payout:', 'விவசாயி நிகர பட்டுவாடா:')}</span>
                 <span>₹{testNetFarmerPayout.toLocaleString('en-IN')}</span>
               </div>
             </div>
 
             <div className="text-[10px] text-emerald-200/70 italic text-center">
-              Formula: Net Payout = Gross - (Comm + Coolie + Rent + Magimai)
+              {tx('Formula: Net Payout = Gross - (Comm + Coolie + Rent + Magimai)', 'சூத்திரம்: நிகர பட்டுவாடா = மொத்தம் - (கமிஷன் + கூலி + வாடகை + மகிமை)')}
             </div>
           </div>
 
           {/* Card 7: Live Receipts & Print Desk Shortcuts */}
           <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
             <h3 className="font-extrabold text-sm text-slate-900 dark:text-white flex items-center justify-between">
-              <span>Dual-Format Print Desk</span>
-              <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold uppercase">Ready</span>
+              <span>{tx('Dual-Format Print Desk', 'இரட்டை வடிவ அச்சு மேசை')}</span>
+              <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold uppercase">{tx('Ready', 'தயார்')}</span>
             </h3>
 
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              The Mandi profile settings configured on this page feed directly into both live printing formats:
+              {tx('The Mandi profile settings configured on this page feed directly into both live printing formats:', 'இப்பக்கத்தில் அமைக்கப்படும் மண்டி சுயவிவர அமைப்புகள் இரண்டு அச்சு வடிவங்களிலும் நேரடியாகப் பயன்படுத்தப்படும்:')}
             </p>
 
             <div className="space-y-2.5">
               <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
                 <div className="font-bold text-xs text-slate-900 dark:text-white flex items-center justify-between">
-                  <span>80mm Thermal POS Chit</span>
+                  <span>{tx('80mm Thermal POS Chit', '80mm தெர்மல் POS சீட்டு')}</span>
                   <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-700">POS</span>
                 </div>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                  Instant slip printed for floor auction winning bids with buyer paddle & QR code.
+                  {tx('Instant slip printed for floor auction winning bids with buyer paddle & QR code.', 'ஏலத்தில் வென்ற விலைக்கு வியாபாரி எண் & QR குறியீட்டுடன் உடனடி சீட்டு அச்சிடப்படும்.')}
                 </p>
               </div>
 
               <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
                 <div className="font-bold text-xs text-slate-900 dark:text-white flex items-center justify-between">
-                  <span>KVS Official A5 Portrait Sheet</span>
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300">A5 Sheet</span>
+                  <span>{tx('KVS Official A5 Portrait Sheet', 'KVS அதிகாரப்பூர்வ A5 தாள்')}</span>
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300">{tx('A5 Sheet', 'A5 தாள்')}</span>
                 </div>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                  Traditional Tamil receipt with phone, KVS boxed badge, and full deduction grid.
+                  {tx('Traditional Tamil receipt with phone, KVS boxed badge, and full deduction grid.', 'தொலைபேசி எண், KVS முத்திரை மற்றும் முழு பிடித்த விவர அட்டவணையுடன் கூடிய பாரம்பரிய தமிழ் ரசீது.')}
                 </p>
               </div>
             </div>
@@ -870,7 +875,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
                 onClick={() => onNavigate('/reports')}
                 className="w-full py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
               >
-                <span>Open Reports & Print Center</span>
+                <span>{tx('Open Reports & Print Center', 'அறிக்கைகள் & அச்சு மையத்தைத் திற')}</span>
                 <ExternalLink className="w-3.5 h-3.5" />
               </button>
             )}

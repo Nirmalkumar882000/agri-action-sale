@@ -14,7 +14,8 @@ import {
 export const WorkforceAttendanceView: React.FC = () => {
   const {
     t,
-    language,
+    tx,
+    pick,
     employees,
     attendance,
     markAttendance,
@@ -59,6 +60,16 @@ export const WorkforceAttendanceView: React.FC = () => {
     });
   };
 
+  const roleLabel = (r: string) =>
+    ({
+      Manager: tx('Manager', 'மேலாளர்'),
+      Supervisor: tx('Supervisor', 'மேற்பார்வையாளர்'),
+      Auctioneer: tx('Auctioneer', 'ஏலதாரர்'),
+      Accountant: tx('Accountant', 'கணக்காளர்'),
+      'Quality Checker': tx('Quality Checker', 'தர ஆய்வாளர்'),
+      Worker: tx('Worker', 'தொழிலாளி'),
+    } as Record<string, string>)[r] ?? r;
+
   const handleMarkAllPresent = () => {
     markAllPresentForDate(selectedDate, selectedBranch);
   };
@@ -83,7 +94,14 @@ export const WorkforceAttendanceView: React.FC = () => {
             <span>{t('markAllPresent')}</span>
           </button>
           <button
-            onClick={() => alert('Attendance records committed to LocalStorage and linked to Payroll engine!')}
+            onClick={() =>
+              alert(
+                tx(
+                  'Attendance records committed to LocalStorage and linked to Payroll engine!',
+                  'வருகைப் பதிவுகள் சேமிக்கப்பட்டு சம்பளக் கணக்கீட்டுடன் இணைக்கப்பட்டன!'
+                )
+              )
+            }
             className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition-all shadow-md shadow-emerald-700/20"
           >
             <Save className="w-4 h-4" />
@@ -97,7 +115,7 @@ export const WorkforceAttendanceView: React.FC = () => {
         <div className="flex items-center gap-3 w-full sm:w-auto">
           <div className="flex items-center gap-2">
             <Calendar className="w-4 h-4 text-emerald-700" />
-            <span className="text-xs font-bold text-slate-700">Date:</span>
+            <span className="text-xs font-bold text-slate-700">{tx('Date:', 'தேதி:')}</span>
             <input
               type="date"
               value={selectedDate}
@@ -108,7 +126,7 @@ export const WorkforceAttendanceView: React.FC = () => {
 
           <div className="flex items-center gap-2">
             <Warehouse className="w-4 h-4 text-emerald-700" />
-            <span className="text-xs font-bold text-slate-700">Branch:</span>
+            <span className="text-xs font-bold text-slate-700">{tx('Branch:', 'கிளை:')}</span>
             <select
               value={selectedBranch}
               onChange={e => setSelectedBranch(e.target.value)}
@@ -124,7 +142,7 @@ export const WorkforceAttendanceView: React.FC = () => {
         </div>
 
         <div className="text-xs text-slate-500 font-medium">
-          Records directly feed the Monthly Salary & Payroll Engine.
+          {tx('Records directly feed the Monthly Salary & Payroll Engine.', 'இந்தப் பதிவுகள் நேரடியாக மாதச் சம்பளக் கணக்கீட்டில் சேரும்.')}
         </div>
       </div>
 
@@ -134,19 +152,22 @@ export const WorkforceAttendanceView: React.FC = () => {
           <table className="w-full text-xs text-left">
             <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold">
               <tr>
-                <th className="py-3 px-4">Code</th>
-                <th className="py-3 px-4">Staff Name</th>
-                <th className="py-3 px-4">Role</th>
-                <th className="py-3 px-4 text-center">Attendance Shift Toggle (P / A / HD / L)</th>
-                <th className="py-3 px-4 text-center">Overtime (OT Hours)</th>
-                <th className="py-3 px-4 text-right">OT Pay Estimated</th>
+                <th className="py-3 px-4">{tx('Code', 'குறியீடு')}</th>
+                <th className="py-3 px-4">{tx('Staff Name', 'பணியாளர் பெயர்')}</th>
+                <th className="py-3 px-4">{tx('Role', 'பொறுப்பு')}</th>
+                <th className="py-3 px-4 text-center">{tx('Attendance', 'வருகை')}</th>
+                <th className="py-3 px-4 text-center">{tx('Overtime (Hours)', 'கூடுதல் நேரம் (மணி)')}</th>
+                <th className="py-3 px-4 text-right">{tx('Estimated OT Pay', 'கூடுதல் நேர ஊதியம் (மதிப்பீடு)')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {employees.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-8 text-center text-slate-400">
-                    No employees registered. Add staff members in Workforce Employees or load demo data.
+                    {tx(
+                      'No employees registered. Add staff members in Workforce Employees or load demo data.',
+                      'பணியாளர்கள் யாரும் பதிவு செய்யப்படவில்லை. பணியாளர்கள் பகுதியில் சேர்க்கவும் அல்லது மாதிரி தரவை ஏற்றவும்.'
+                    )}
                   </td>
                 </tr>
               ) : (
@@ -158,14 +179,11 @@ export const WorkforceAttendanceView: React.FC = () => {
                   <tr key={emp.id} className="hover:bg-slate-50/80 transition-colors">
                     <td className="py-3 px-4 font-mono font-bold text-slate-700">{emp.code}</td>
                     <td className="py-3 px-4">
-                      <div className="font-bold text-slate-900">{emp.name}</div>
-                      {emp.nameTamil && (
-                        <div className="text-[10px] text-slate-500 font-tamil">{emp.nameTamil}</div>
-                      )}
+                      <div className="font-bold text-slate-900">{pick(emp.name, emp.nameTamil)}</div>
                     </td>
                     <td className="py-3 px-4">
                       <span className="px-2 py-0.5 rounded-sm text-[10px] font-bold bg-slate-100 text-slate-700">
-                        {emp.role}
+                        {roleLabel(emp.role)}
                       </span>
                     </td>
 
@@ -175,50 +193,50 @@ export const WorkforceAttendanceView: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => handleStatusChange(emp.id, 'P')}
-                          className={`w-8 h-7 rounded-lg text-xs font-black transition-all ${
+                          className={`min-w-8 h-7 px-2 rounded-lg text-xs font-black transition-all whitespace-nowrap ${
                             rec.status === 'P'
                               ? 'bg-emerald-600 text-white shadow-xs scale-105'
                               : 'text-slate-600 hover:bg-slate-200'
                           }`}
-                          title="Present Full Day"
+                          title={tx('Present Full Day', 'முழு நாள் வருகை')}
                         >
-                          P
+                          {tx('Present', 'வருகை')}
                         </button>
                         <button
                           type="button"
                           onClick={() => handleStatusChange(emp.id, 'A')}
-                          className={`w-8 h-7 rounded-lg text-xs font-black transition-all ${
+                          className={`min-w-8 h-7 px-2 rounded-lg text-xs font-black transition-all whitespace-nowrap ${
                             rec.status === 'A'
                               ? 'bg-red-600 text-white shadow-xs scale-105'
                               : 'text-slate-600 hover:bg-slate-200'
                           }`}
-                          title="Absent"
+                          title={tx('Absent', 'விடுப்பு')}
                         >
-                          A
+                          {tx('Absent', 'விடுப்பு')}
                         </button>
                         <button
                           type="button"
                           onClick={() => handleStatusChange(emp.id, 'HD')}
-                          className={`w-8 h-7 rounded-lg text-xs font-black transition-all ${
+                          className={`min-w-8 h-7 px-2 rounded-lg text-xs font-black transition-all whitespace-nowrap ${
                             rec.status === 'HD'
                               ? 'bg-amber-500 text-slate-950 shadow-xs scale-105'
                               : 'text-slate-600 hover:bg-slate-200'
                           }`}
-                          title="Half Day (0.5 Worked Day)"
+                          title={tx('Half Day (0.5 Worked Day)', 'அரை நாள் (0.5 வேலை நாள்)')}
                         >
-                          HD
+                          {tx('Half Day', 'அரை நாள்')}
                         </button>
                         <button
                           type="button"
                           onClick={() => handleStatusChange(emp.id, 'L')}
-                          className={`w-8 h-7 rounded-lg text-xs font-black transition-all ${
+                          className={`min-w-8 h-7 px-2 rounded-lg text-xs font-black transition-all whitespace-nowrap ${
                             rec.status === 'L'
                               ? 'bg-blue-600 text-white shadow-xs scale-105'
                               : 'text-slate-600 hover:bg-slate-200'
                           }`}
-                          title="Approved Leave"
+                          title={tx('Approved Leave', 'அனுமதிக்கப்பட்ட விடுப்பு')}
                         >
-                          L
+                          {tx('Leave', 'அனுமதி விடுப்பு')}
                         </button>
                       </div>
                     </td>
@@ -235,7 +253,7 @@ export const WorkforceAttendanceView: React.FC = () => {
                           onChange={e => handleOtChange(emp.id, Number(e.target.value))}
                           className="w-16 px-2 py-1 rounded-md border border-slate-300 text-center font-mono font-bold text-xs"
                         />
-                        <span className="text-[10px] text-slate-400">hrs</span>
+                        <span className="text-[10px] text-slate-400">{tx('hrs', 'மணி')}</span>
                       </div>
                     </td>
 

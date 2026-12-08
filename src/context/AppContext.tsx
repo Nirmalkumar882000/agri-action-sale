@@ -37,8 +37,14 @@ import {
   INITIAL_SMS_LOGS,
   INITIAL_WHATSAPP_LOGS,
 } from '../utils/mockData';
-import { ROLE_DEFAULT_PERMISSIONS, canAccessRoute } from '../utils/rbac';
-import { translations } from '../utils/i18n';
+import {
+  ROLE_DEFAULT_PERMISSIONS,
+  canAccessRoute,
+  normalizePermissions,
+  migrateLegacyPermissions,
+  PERMISSION_SCHEMA_VERSION,
+} from '../utils/rbac';
+import { translations, localizeBilingual } from '../utils/i18n';
 
 interface AppContextType {
   // Theme & Appearance
@@ -54,6 +60,12 @@ interface AppContextType {
   language: Language;
   setLanguage: (lang: Language) => void;
   t: (key: string) => string;
+  /** Inline translation: returns `en` in English mode, `ta` in Tamil mode. */
+  tx: (en: string, ta: string) => string;
+  /** Picks the Tamil data field when in Tamil mode (falls back to English if empty). */
+  pick: (en: string | undefined | null, ta?: string | null) => string;
+  /** Localizes bilingual values like "Bunch (தார்)" to the active language only. */
+  lu: (value: string | undefined | null) => string;
   activeRole: Role;
   setActiveRole: (role: Role) => void;
   activeBranch: string;
@@ -92,6 +104,8 @@ interface AppContextType {
     lot: InwardLot;
     weighedQuantity: number;
     winningRate: number;
+    /** Total sale price for the whole quantity. When set, it is the gross amount and the per-unit rate is derived from it. */
+    totalAmount?: number;
     buyer: Buyer;
   }) => AuctionTransaction;
 
@@ -140,7 +154,7 @@ interface AppContextType {
 
   // Notifications
   notifications: NotificationItem[];
-  addNotification: (title: string, message: string, type?: NotificationItem['type']) => void;
+  addNotification: (title: string, message: string, type?: NotificationItem['type'], titleTa?: string, messageTa?: string) => void;
   markNotificationRead: (id: string) => void;
 
   // Messaging & Dispatch Logs
@@ -238,9 +252,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [onlineAuctions, setOnlineAuctionsState] = useState<OnlineAuction[]>(() =>
     getStorage('kvs_online_auctions', INITIAL_ONLINE_AUCTIONS)
   );
-  const [employees, setEmployeesState] = useState<Employee[]>(() =>
-    getStorage('kvs_employees', INITIAL_EMPLOYEES)
-  );
+  // Permissions are normalised on load so employees saved with the old coarse keys
+  // ("auction", "reports", "workforce") are upgraded to the per-page keys.
+  const [employees, setEmployeesState] = useState<Employee[]>(() => {
+    const stored = getStorage<Employee[]>('kvs_employees', INITIAL_EMPLOYEES);
+    const needsMigration = getStorage<string>('kvs_perm_schema', '1') !== PERMISSION_SCHEMA_VERSION;
+    const upgraded = stored.map(e => ({
+      ...e,
+      permissions: needsMigration && stored !== INITIAL_EMPLOYEES
+        ? migrateLegacyPermissions(e.permissions)
+        : normalizePermissions(e.permissions),
+    }));
+    if (needsMigration) {
+      setStorage('kvs_employees', upgraded);
+      setStorage('kvs_perm_schema', PERMISSION_SCHEMA_VERSION);
+    }
+    return upgraded;
+  });
   const [attendance, setAttendanceState] = useState<AttendanceRecord[]>(() =>
     getStorage('kvs_attendance', INITIAL_ATTENDANCE)
   );
@@ -306,7 +334,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       {
         id: 'n-1',
         title: 'KVS Mandi Operating Desk',
-        message: 'Floor auction calling engine initialized for Banana & Leaves trading.',
+        message: 'Floor auction desk is ready for banana & leaf trading.',
+        titleTa: 'கேவிஎஸ் மண்டி செயல்பாட்டு மேடை',
+        messageTa: 'வாழை & இலை வியாபாரத்திற்கு தரை ஏல மேடை தயார்.',
         type: 'info',
         timestamp: '08:00 AM',
         read: false,
@@ -332,7 +362,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const updateProfile = (p: MandiProfile) => {
     setProfileState(p);
     setStorage('kvs_profile', p);
-    addNotification('Company Profile Updated', 'Mandi details and statutory rates updated.', 'success');
+    addNotification('Company Profile Updated', 'Mandi details and statutory rates updated.', 'success', 'நிறுவன விவரம் புதுப்பிக்கப்பட்டது', 'மண்டி விவரங்கள் மற்றும் கட்டண விகிதங்கள் புதுப்பிக்கப்பட்டன.');
   };
 
   const setSellers = (data: Seller[]) => {
@@ -369,8 +399,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const setEmployees = (data: Employee[]) => {
-    setEmployeesState(data);
-    setStorage('kvs_employees', data);
+    const normalized = data.map(e => ({ ...e, permissions: normalizePermissions(e.permissions) }));
+    setEmployeesState(normalized);
+    setStorage('kvs_employees', normalized);
   };
 
   const setAttendance = (data: AttendanceRecord[]) => {
@@ -394,8 +425,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const t = (key: string): string => {
-    return translations[language][key] || key;
+    return translations[language][key] || translations.en[key] || key;
   };
+
+  const tx = (en: string, ta: string): string => (language === 'ta' ? ta : en);
+
+  const pick = (en: string | undefined | null, ta?: string | null): string =>
+    language === 'ta' && ta ? ta : localizeBilingual(en ?? '', language);
+
+  const lu = (value: string | undefined | null): string => localizeBilingual(value, language);
 
   const currentUser: Employee = employees.find(e => e.role === activeRole) || {
     id: 'user-default',
@@ -417,11 +455,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return canAccessRoute(routePath, userPerms);
   };
 
-  const addNotification = (title: string, message: string, type: NotificationItem['type'] = 'info') => {
+  const addNotification = (
+    title: string,
+    message: string,
+    type: NotificationItem['type'] = 'info',
+    titleTa?: string,
+    messageTa?: string
+  ) => {
     const item: NotificationItem = {
       id: 'notif-' + Date.now(),
       title,
       message,
+      titleTa,
+      messageTa,
       type,
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       read: false,
@@ -441,7 +487,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       createdAt: new Date().toISOString().slice(0, 10),
     };
     setSellers([newSeller, ...sellers]);
-    addNotification('Farmer Onboarded', `${newSeller.name} (${newSeller.village}) registered.`, 'success');
+    addNotification('Farmer Onboarded', `${newSeller.name} (${newSeller.village}) registered.`, 'success', 'விவசாயி சேர்க்கப்பட்டார்', `${newSeller.nameTamil || newSeller.name} (${newSeller.village}) பதிவு செய்யப்பட்டார்.`);
     return newSeller;
   };
 
@@ -457,7 +503,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       createdAt: new Date().toISOString().slice(0, 10),
     };
     setBuyers([newBuyer, ...buyers]);
-    addNotification('Trader Registered', `${newBuyer.tradeName} (Paddle ${newBuyer.paddleNumber}) added.`, 'success');
+    addNotification('Trader Registered', `${newBuyer.tradeName} (Paddle ${newBuyer.paddleNumber}) added.`, 'success', 'வியாபாரி பதிவு செய்யப்பட்டார்', `${newBuyer.tradeNameTamil || newBuyer.tradeName} (டோக்கன் ${newBuyer.paddleNumber}) சேர்க்கப்பட்டார்.`);
     return newBuyer;
   };
 
@@ -472,7 +518,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       id: 'p-' + (products.length + 1),
     };
     setProducts([...products, newProduct]);
-    addNotification('Variety Registered', `${newProduct.name} rate benchmarked.`, 'success');
+    addNotification('Variety Registered', `${newProduct.name} rate benchmarked.`, 'success', 'ரகம் பதிவு செய்யப்பட்டது', `${newProduct.nameTamil || newProduct.name} அடிப்படை விலை நிர்ணயிக்கப்பட்டது.`);
     return newProduct;
   };
 
@@ -482,7 +528,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const deleteProduct = (productId: string) => {
     setProducts(products.filter(p => p.id !== productId));
-    addNotification('Commodity Removed', 'Produce variety removed from catalog.', 'info');
+    addNotification('Commodity Removed', 'Produce variety removed from catalog.', 'info', 'பொருள் நீக்கப்பட்டது', 'விளைபொருள் ரகம் பட்டியலிலிருந்து நீக்கப்பட்டது.');
   };
 
   // 4. Inward Produce Lots
@@ -506,7 +552,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       })
     );
 
-    addNotification('Produce Inwarded', `${newLot.productName} (${newLot.initialQuantity} ${newLot.unit}) received.`, 'info');
+    addNotification('Produce Inwarded', `${newLot.productName} (${newLot.initialQuantity} ${localizeBilingual(newLot.unit, 'en')}) received.`, 'info', 'வரத்து பதிவு செய்யப்பட்டது', `${newLot.productNameTamil || newLot.productName} (${newLot.initialQuantity} ${localizeBilingual(newLot.unit, 'ta')}) பெறப்பட்டது.`);
     return newLot;
   };
 
@@ -540,12 +586,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     lot: InwardLot;
     weighedQuantity: number;
     winningRate: number;
+    totalAmount?: number;
     buyer: Buyer;
   }): AuctionTransaction => {
-    const { lot, weighedQuantity, winningRate, buyer } = payload;
+    const { lot, weighedQuantity, buyer, totalAmount } = payload;
     const prod = products.find(p => p.id === lot.productId);
 
-    const grossAmount = weighedQuantity * winningRate;
+    const grossAmount = totalAmount !== undefined ? totalAmount : weighedQuantity * payload.winningRate;
+    const winningRate =
+      totalAmount !== undefined && weighedQuantity > 0
+        ? Math.round((totalAmount / weighedQuantity) * 100) / 100
+        : payload.winningRate;
 
     // Specific Mandi Deductions matching real KVS receipt
     const coolieAmount = prod?.coolieRatePerUnit || profile.defaultCooliePerUnit || 16.0;
@@ -701,7 +752,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     addNotification(
       'Mandi Sale Completed',
       `Bill #${billNumber}: ${lot.productName} awarded to ${buyer.tradeName} for ₹${grossAmount}`,
-      'success'
+      'success',
+      'மண்டி விற்பனை முடிந்தது',
+      `பில் #${billNumber}: ${lot.productNameTamil || lot.productName} — ${buyer.tradeNameTamil || buyer.tradeName} அவர்களுக்கு ₹${grossAmount}க்கு விற்கப்பட்டது`
     );
 
     return tx;
@@ -741,7 +794,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     setOnlineAuctions([newAuction, ...onlineAuctions]);
     updateLotStatus(lot.id, 'InAuction');
-    addNotification('Digital Auction Started', `${newAuction.productName} is now live for remote bidding!`, 'info');
+    addNotification('Digital Auction Started', `${newAuction.productName} is now live for remote bidding!`, 'info', 'இணைய ஏலம் தொடங்கியது', `${newAuction.productNameTamil || newAuction.productName} இப்போது இணைய ஏலத்தில் உள்ளது!`);
   };
 
   const placeOnlineBid = (auctionId: string, amount: number, bidder: Buyer) => {
@@ -964,7 +1017,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     addNotification(
       'Digital Auction Hammer Fell',
       `Bill #${billNumber}: ${lot.productName} awarded to ${buyer.tradeName} for ₹${grossAmount.toLocaleString()}`,
-      'success'
+      'success',
+      'இணைய ஏலம் நிறைவடைந்தது',
+      `பில் #${billNumber}: ${lot.productNameTamil || lot.productName} — ${buyer.tradeNameTamil || buyer.tradeName} அவர்களுக்கு ₹${grossAmount.toLocaleString()}க்கு வழங்கப்பட்டது`
     );
 
     return tx;
@@ -1013,7 +1068,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     addNotification(
       'Farmer Settlement Completed',
       `Paid ₹${payoutAmount.toLocaleString('en-IN')} to ${seller.name} via ${paymentMode}. Balance settled.`,
-      'success'
+      'success',
+      'விவசாயி தீர்வு முடிந்தது',
+      `${seller.nameTamil || seller.name} அவர்களுக்கு ${paymentMode} மூலம் ₹${payoutAmount.toLocaleString('en-IN')} வழங்கப்பட்டது. நிலுவை தீர்க்கப்பட்டது.`
     );
   };
 
@@ -1067,7 +1124,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     addNotification(
       'Trader Payment Received',
       `Received ₹${receiptAmount.toLocaleString('en-IN')} from ${buyer.tradeName} via ${paymentMode}. Dues cleared.`,
-      'success'
+      'success',
+      'வியாபாரி பணம் பெறப்பட்டது',
+      `${buyer.tradeNameTamil || buyer.tradeName} அவர்களிடமிருந்து ${paymentMode} மூலம் ₹${receiptAmount.toLocaleString('en-IN')} பெறப்பட்டது. பாக்கி தீர்க்கப்பட்டது.`
     );
   };
 
@@ -1100,7 +1159,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     addNotification(
       'Mandi Expense Recorded',
       `Disbursed ₹${data.amount.toLocaleString('en-IN')} for ${data.category} (${data.paidTo}).`,
-      'warning'
+      'warning',
+      'மண்டி செலவு பதிவு செய்யப்பட்டது',
+      `${data.categoryTamil || data.category} (${data.paidTo}) க்கு ₹${data.amount.toLocaleString('en-IN')} செலவிடப்பட்டது.`
     );
     return newExpense;
   };
@@ -1199,7 +1260,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       id: 'emp-' + (employees.length + 1) + '-' + Date.now().toString().slice(-4),
     };
     setEmployees([...employees, newEmp]);
-    addNotification('Staff Member Added', `${newEmp.name} registered.`, 'success');
+    addNotification('Staff Member Added', `${newEmp.name} registered.`, 'success', 'பணியாளர் சேர்க்கப்பட்டார்', `${newEmp.nameTamil || newEmp.name} பதிவு செய்யப்பட்டார்.`);
   };
 
   const updateEmployee = (emp: Employee) => {
@@ -1208,7 +1269,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const resetEmployeePassword = (empId: string, newPass: string) => {
     setEmployees(employees.map(e => (e.id === empId ? { ...e, password: newPass } : e)));
-    addNotification('Password Updated', 'Staff portal password reset successfully.', 'info');
+    addNotification('Password Updated', 'Staff portal password reset successfully.', 'info', 'கடவுச்சொல் மாற்றப்பட்டது', 'பணியாளர் கடவுச்சொல் வெற்றிகரமாக மாற்றப்பட்டது.');
   };
 
   // 8. Attendance
@@ -1248,7 +1309,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const filtered = attendance.filter(a => a.date !== date);
     setAttendance([...newRecords, ...filtered]);
-    addNotification('Attendance Marked', `All staff marked Present for ${date}.`, 'success');
+    addNotification('Attendance Marked', `All staff marked Present for ${date}.`, 'success', 'வருகை பதிவு செய்யப்பட்டது', `${date} அன்று அனைத்து பணியாளர்களும் வருகை என பதிவு செய்யப்பட்டது.`);
   };
 
   // 9. Staff Advances
@@ -1278,7 +1339,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       category: 'Staff Advance',
     });
 
-    addNotification('Cash Advance Disbursed', `₹${data.amount.toLocaleString('en-IN')} disbursed to ${data.employeeName}.`, 'warning');
+    addNotification('Cash Advance Disbursed', `₹${data.amount.toLocaleString('en-IN')} disbursed to ${data.employeeName}.`, 'warning', 'அட்வான்ஸ் வழங்கப்பட்டது', `${data.employeeName} அவர்களுக்கு ₹${data.amount.toLocaleString('en-IN')} அட்வான்ஸ் வழங்கப்பட்டது.`);
     return newAdv;
   };
 
@@ -1394,7 +1455,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     addNotification(
       'Wage Disbursed',
       `Net pay ₹${target.netSalary.toLocaleString('en-IN')} paid to ${target.employeeName}.`,
-      'success'
+      'success',
+      'சம்பளம் வழங்கப்பட்டது',
+      `${target.employeeName} அவர்களுக்கு நிகர சம்பளம் ₹${target.netSalary.toLocaleString('en-IN')} வழங்கப்பட்டது.`
     );
   };
 
@@ -1423,8 +1486,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setOnlineAuctionsState(INITIAL_ONLINE_AUCTIONS);
       setStorage('kvs_online_auctions', INITIAL_ONLINE_AUCTIONS);
 
-      setEmployeesState(INITIAL_EMPLOYEES);
-      setStorage('kvs_employees', INITIAL_EMPLOYEES);
+      setEmployees(INITIAL_EMPLOYEES);
 
       setAttendanceState(INITIAL_ATTENDANCE);
       setStorage('kvs_attendance', INITIAL_ATTENDANCE);
@@ -1444,9 +1506,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setIsLoading(false);
       setLoadingMessage('');
       addNotification(
-        language === 'ta' ? 'மாதிரி தரவு ஏற்றப்பட்டது' : 'Demo Data Loaded',
-        language === 'ta' ? 'கேவிஎஸ் வாழை விவசாயிகள், வியாபாரிகள், ஏல சீட்டுகள் தயார்.' : 'Demo Banana & Leaves Mandi baseline restored with mock data.',
-        'success'
+        'Demo Data Loaded',
+        'Sample farmers, buyers and auction bills are ready.',
+        'success',
+        'மாதிரி தரவு ஏற்றப்பட்டது',
+        'மாதிரி விவசாயிகள், வியாபாரிகள், ஏல சீட்டுகள் தயார்.'
       );
     }, 400);
   };
@@ -1488,9 +1552,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setIsLoading(false);
       setLoadingMessage('');
       addNotification(
-        language === 'ta' ? 'தரவுத்தளம் சுத்தப்படுத்தப்பட்டது' : 'Database Cleared',
-        language === 'ta' ? 'இப்போது நீங்கள் நேரடி விவரங்களை உள்ளிடலாம். அனைத்து உள்ளீடுகளும் உள்ளூரில் (LocalStorage) சேமிக்கப்படும்.' : 'Demo data removed. Ready for manual entry, all records will save to LocalStorage.',
-        'info'
+        'Database Cleared',
+        'Demo data removed. Ready for manual entry; all records are saved on this device.',
+        'info',
+        'தரவுத்தளம் சுத்தப்படுத்தப்பட்டது',
+        'இப்போது நீங்கள் நேரடி விவரங்களை உள்ளிடலாம். அனைத்து உள்ளீடுகளும் இந்த சாதனத்தில் சேமிக்கப்படும்.'
       );
     }, 400);
   };
@@ -1510,6 +1576,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         language,
         setLanguage,
         t,
+        tx,
+        pick,
+        lu,
         activeRole,
         setActiveRole,
         activeBranch,

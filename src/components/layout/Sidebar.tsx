@@ -49,6 +49,15 @@ interface NavGroup {
 
 export const Sidebar: React.FC<SidebarProps> = ({ currentPath, onNavigate, isOpen, onClose }) => {
   const { language, activeRole, hasPermission } = useApp();
+  const ROLE_LABELS_TA: Record<string, string> = {
+    Manager: 'மேலாளர்',
+    Supervisor: 'மேற்பார்வையாளர்',
+    Auctioneer: 'ஏலதாரர்',
+    Accountant: 'கணக்காளர்',
+    'Quality Checker': 'தர ஆய்வாளர்',
+    Worker: 'தொழிலாளி',
+  };
+  const roleLabel = language === 'ta' ? ROLE_LABELS_TA[activeRole] ?? activeRole : activeRole;
   const [searchQuery, setSearchQuery] = useState('');
   const [isCollapsed, setIsCollapsed] = useState(false);
 
@@ -87,14 +96,14 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentPath, onNavigate, isOpe
           id: 'sellers',
           path: '/sellers',
           labelEn: 'Farmers (Sellers)',
-          labelTa: 'விவசாயிகள் (Farmers)',
+          labelTa: 'விவசாயிகள்',
           icon: Users,
         },
         {
           id: 'buyers',
           path: '/buyers',
           labelEn: 'Buyers',
-          labelTa: 'வியாபாரிகள் (Traders)',
+          labelTa: 'வியாபாரிகள்',
           icon: Building2,
         },
         {
@@ -140,7 +149,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentPath, onNavigate, isOpe
           id: 'ledger',
           path: '/ledger',
           labelEn: 'Financial Ledger & Cash Book',
-          labelTa: 'நிதி லெட்ஜர் & கணக்கு ஏடு',
+          labelTa: 'நிதி பேரேடு & கணக்கு ஏடு',
           icon: BookOpen,
         },
         {
@@ -162,8 +171,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentPath, onNavigate, isOpe
         {
           id: 'employee-details',
           path: '/workforce/employee-details',
-          labelEn: 'Employee Details (RBAC)',
-          labelTa: 'பணியாளர் விவரம் (RBAC)',
+          labelEn: 'Employee Details',
+          labelTa: 'பணியாளர் விவரம்',
           icon: UserCheck,
         },
         {
@@ -247,7 +256,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentPath, onNavigate, isOpe
         <button
           type="button"
           onClick={() => handleNav('/dashboard')}
-          title="KVS TRADERS"
+          title={language === 'ta' ? 'கேவிஎஸ் டிரேடர்ஸ்' : 'KVS TRADERS'}
           className="mb-4 flex size-11 items-center justify-center rounded-2xl bg-[#F59E0B] text-[#062427] shadow-lg transition-all hover:scale-105 cursor-pointer"
         >
           <Sprout className="size-6 stroke-[2.5]" />
@@ -265,7 +274,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentPath, onNavigate, isOpe
                 <button
                   type="button"
                   title={language === 'ta' ? group.titleTa : group.titleEn}
-                  aria-label={group.titleEn}
+                  aria-label={language === 'ta' ? group.titleTa : group.titleEn}
                   onClick={() => {
                     setActiveGroupId(group.id);
                     setSearchQuery('');
@@ -295,7 +304,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentPath, onNavigate, isOpe
         <div className="flex items-start justify-between">
           <div className="min-w-0">
             <div className="text-[16px] font-bold tracking-tight text-white truncate">
-              KVS TRADERS
+              {language === 'ta' ? 'கேவிஎஸ் டிரேடர்ஸ்' : 'KVS TRADERS'}
             </div>
             <div className="text-[11px] text-[#4DD0C0]/80 truncate">
               {language === 'ta' ? 'செயல்பாட்டு கட்டுப்பாடு' : 'Operations Control'}
@@ -310,8 +319,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentPath, onNavigate, isOpe
                 setIsCollapsed(true);
               }
             }}
-            aria-label="Collapse sidebar"
-            title="Collapse sidebar"
+            aria-label={language === 'ta' ? 'பக்கப்பட்டியை சுருக்கு' : 'Collapse sidebar'}
+            title={language === 'ta' ? 'பக்கப்பட்டியை சுருக்கு' : 'Collapse sidebar'}
             className="rounded-lg p-1 text-[#4DD0C0]/80 hover:bg-[#072F34] hover:text-white cursor-pointer"
           >
             <X className="size-4 lg:hidden" />
@@ -333,7 +342,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentPath, onNavigate, isOpe
             <button
               type="button"
               onClick={() => setSearchQuery('')}
-              aria-label="Clear search"
+              aria-label={language === 'ta' ? 'தேடலை அழி' : 'Clear search'}
               className="absolute right-2 top-1/2 -translate-y-1/2 text-[#4D868E] hover:text-white cursor-pointer"
             >
               <X className="size-3.5" />
@@ -345,13 +354,13 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentPath, onNavigate, isOpe
         <div className="flex items-center justify-between pt-4 pb-2.5 px-1">
           <span className="text-[11px] font-bold uppercase tracking-wider text-[#F59E0B]">
             {searchQuery
-              ? 'SEARCH RESULTS'
+              ? (language === 'ta' ? 'தேடல் முடிவுகள்' : 'SEARCH RESULTS')
               : language === 'ta'
               ? activeGroup.titleTa
               : activeGroup.titleEn}
           </span>
           <span className="text-[10px] font-medium text-[#4DD0C0]/70">
-            {searchQuery ? `${searchResults.length} found` : `${activeGroupIndex + 1}/${groups.length}`}
+            {searchQuery ? (language === 'ta' ? `${searchResults.length} கிடைத்தன` : `${searchResults.length} found`) : `${activeGroupIndex + 1}/${groups.length}`}
           </span>
         </div>
 
@@ -360,7 +369,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentPath, onNavigate, isOpe
           {searchQuery ? (
             searchResults.length === 0 ? (
               <div className="py-6 text-center text-xs text-[#3F7B82]">
-                No modules found…
+                {language === 'ta' ? 'பிரிவுகள் எதுவும் இல்லை…' : 'No modules found…'}
               </div>
             ) : (
               searchResults.map(({ groupLabel, item }, idx) => {
@@ -447,7 +456,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentPath, onNavigate, isOpe
           >
             <div className="text-left min-w-0">
               <div className="text-[10px] font-semibold uppercase tracking-wider text-[#4DD0C0]/70">
-                NEXT STAGE
+                {language === 'ta' ? 'அடுத்த நிலை' : 'NEXT STAGE'}
               </div>
               <div className="text-xs font-bold text-white truncate mt-0.5">
                 {language === 'ta' ? nextGroup.titleTa : nextGroup.titleEn}
@@ -464,10 +473,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentPath, onNavigate, isOpe
           </div>
           <div className="min-w-0">
             <div className="text-xs font-semibold text-white truncate">
-              {activeRole}
+              {roleLabel}
             </div>
             <div className="text-[10px] text-[#4DD0C0]/70 truncate">
-              Mandi Admin
+              {language === 'ta' ? 'மண்டி நிர்வாகம்' : 'Mandi Admin'}
             </div>
           </div>
         </div>

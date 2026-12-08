@@ -1,3 +1,4 @@
+import { ROLE_DEFAULT_PERMISSIONS } from './rbac';
 import {
   MandiProfile,
   Seller,
@@ -1231,15 +1232,7 @@ export const INITIAL_EMPLOYEES: Employee[] = [
     overtimeRatePerHour: 200,
     portalAccess: true,
     password: 'Agent@12970',
-    permissions: [
-      'dashboard',
-      'sellers',
-      'buyers',
-      'products',
-      'auction',
-      'reports',
-      'workforce',
-    ],
+    permissions: [...ROLE_DEFAULT_PERMISSIONS['Manager']],
     branches: ['Main Shed 1 (Nayinarkulam)', 'South Shed 2 (Leaf Platform)', 'Cold Ripening Hub 3'],
   },
   {
@@ -1255,15 +1248,7 @@ export const INITIAL_EMPLOYEES: Employee[] = [
     overtimeRatePerHour: 150,
     portalAccess: true,
     password: 'Agent@12970',
-    permissions: [
-      'dashboard',
-      'sellers',
-      'buyers',
-      'products',
-      'auction',
-      'reports',
-      'workforce',
-    ],
+    permissions: [...ROLE_DEFAULT_PERMISSIONS['Supervisor']],
     branches: ['Main Shed 1 (Nayinarkulam)'],
   },
   {
@@ -1279,12 +1264,7 @@ export const INITIAL_EMPLOYEES: Employee[] = [
     overtimeRatePerHour: 140,
     portalAccess: true,
     password: 'Agent@12970',
-    permissions: [
-      'dashboard',
-      'sellers',
-      'products',
-      'auction',
-    ],
+    permissions: [...ROLE_DEFAULT_PERMISSIONS['Auctioneer']],
     branches: ['Main Shed 1 (Nayinarkulam)'],
   },
   {
@@ -1300,13 +1280,7 @@ export const INITIAL_EMPLOYEES: Employee[] = [
     overtimeRatePerHour: 130,
     portalAccess: true,
     password: 'Agent@12970',
-    permissions: [
-      'dashboard',
-      'sellers',
-      'buyers',
-      'reports',
-      'workforce',
-    ],
+    permissions: [...ROLE_DEFAULT_PERMISSIONS['Accountant']],
     branches: ['Main Shed 1 (Nayinarkulam)'],
   },
   {
@@ -1322,7 +1296,7 @@ export const INITIAL_EMPLOYEES: Employee[] = [
     overtimeRatePerHour: 100,
     portalAccess: true,
     password: 'Agent@12970',
-    permissions: ['dashboard', 'products'],
+    permissions: [...ROLE_DEFAULT_PERMISSIONS['Quality Checker']],
     branches: ['Main Shed 1 (Nayinarkulam)'],
   },
   {
@@ -1337,7 +1311,7 @@ export const INITIAL_EMPLOYEES: Employee[] = [
     baseSalary: 650,
     overtimeRatePerHour: 80,
     portalAccess: false,
-    permissions: ['dashboard', 'products'],
+    permissions: [...ROLE_DEFAULT_PERMISSIONS['Worker']],
     branches: ['Main Shed 1 (Nayinarkulam)'],
   },
 ];
