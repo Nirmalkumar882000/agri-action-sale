@@ -280,7 +280,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
         ? tx(`${billCount} bills • avg ₹${Math.round(totalFloorTurnover / billCount).toLocaleString('en-IN')}`, `${billCount} பில்கள் • சராசரி ₹${Math.round(totalFloorTurnover / billCount).toLocaleString('en-IN')}`)
         : tx('No bills in this period', 'இக்காலத்தில் பில்கள் இல்லை'),
       icon: TrendingUp,
-      accent: 'from-amber-400 to-orange-500',
+      accent: 'bg-amber-500',
       tile: 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300',
       path: '/reports',
     },
@@ -291,7 +291,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
         ? tx(`${effectiveCommissionPct.toFixed(1)}% of sales earned`, `விற்பனையில் ${effectiveCommissionPct.toFixed(1)}% கமிஷன்`)
         : tx('No sales in this period', 'இக்காலத்தில் விற்பனை இல்லை'),
       icon: Coins,
-      accent: 'from-emerald-500 to-green-600',
+      accent: 'bg-emerald-600',
       tile: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300',
       path: '/ledger',
     },
@@ -303,7 +303,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
           ? tx(`${farmersWithDues} farmers awaiting payment`, `${farmersWithDues} விவசாயிகளுக்கு நிலுவை`)
           : tx('All farmers settled', 'அனைத்து விவசாயிகளுக்கும் தீர்வு முடிந்தது'),
       icon: Users,
-      accent: 'from-violet-500 to-fuchsia-500',
+      accent: 'bg-violet-500',
       tile: 'bg-violet-50 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300',
       path: '/sellers',
     },
@@ -317,7 +317,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
             : tx(`${buyersWithDues} buyers with dues`, `${buyersWithDues} வியாபாரிகளிடம் பாக்கி`)
           : tx('No buyer dues', 'வியாபாரி பாக்கி இல்லை'),
       icon: WalletCards,
-      accent: 'from-sky-500 to-blue-600',
+      accent: 'bg-sky-600',
       tile: 'bg-sky-50 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300',
       path: '/buyers',
     },
@@ -328,17 +328,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
   return (
     <div className="space-y-5">
       {/* ───────── Hero ───────── */}
-      <section className="relative overflow-hidden rounded-3xl bg-[#042024] text-white shadow-xl shadow-emerald-950/20">
-        {/* leaf-stripe pattern + glow */}
-        <div
-          className="pointer-events-none absolute inset-0 opacity-[0.07]"
-          style={{
-            backgroundImage:
-              'repeating-linear-gradient(135deg, #5EEAD4 0 2px, transparent 2px 22px)',
-          }}
-        />
-        <div className="pointer-events-none absolute -top-24 -right-16 size-80 rounded-full bg-[#F59E0B]/25 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-28 left-1/3 size-72 rounded-full bg-teal-400/20 blur-3xl" />
+      <section className="relative overflow-hidden rounded-2xl bg-[#042024] text-white">
 
         <div className="relative z-10 p-5 md:p-7">
           <div className="flex flex-col xl:flex-row xl:items-start justify-between gap-5">
@@ -420,7 +410,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
                 key={s.label}
                 type="button"
                 onClick={() => onNavigate(s.path)}
-                className="flex items-center gap-3 rounded-2xl bg-white px-3.5 py-3 text-left shadow-sm ring-1 ring-slate-200 transition-all hover:-translate-y-0.5 hover:shadow-md cursor-pointer dark:bg-slate-900 dark:ring-slate-700"
+                className="flex items-center gap-3 rounded-2xl bg-white px-3.5 py-3 text-left ring-1 ring-slate-200 transition-colors hover:bg-slate-50 cursor-pointer dark:hover:bg-slate-800 dark:bg-slate-900 dark:ring-slate-700"
               >
                 <span className={`relative flex size-10 shrink-0 items-center justify-center rounded-xl ${s.tone}`}>
                   <s.icon className="size-5" />
@@ -442,9 +432,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
           <button
             key={k.label}
             onClick={() => onNavigate(k.path)}
-            className={`${card} group relative overflow-hidden p-5 text-left transition-all hover:-translate-y-0.5 hover:shadow-lg cursor-pointer`}
+            className={`${card} group relative overflow-hidden p-5 text-left transition-colors hover:border-slate-300 dark:hover:border-slate-600 cursor-pointer`}
           >
-            <span className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${k.accent}`} />
+            <span className={`absolute inset-x-0 top-0 h-1 ${k.accent}`} />
             <div className="flex items-start justify-between gap-3">
               <span className="text-xs font-bold text-muted-foreground leading-snug">{k.label}</span>
               <span className={`flex size-10 shrink-0 items-center justify-center rounded-2xl ${k.tile}`}>
@@ -542,7 +532,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
                       )}
                       <div
                         className={`w-full max-w-10 rounded-t-xl transition-all duration-300 group-hover:brightness-110 ${
-                          isPeak ? 'bg-gradient-to-t from-amber-500 to-amber-300' : 'bg-gradient-to-t from-[#0B7A72] to-teal-400'
+                          isPeak ? 'bg-amber-500' : 'bg-[#0B7A72]'
                         }`}
                         style={{ height: `${pct}%` }}
                       />
