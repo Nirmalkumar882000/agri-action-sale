@@ -48,7 +48,10 @@ interface NavGroup {
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({ currentPath, onNavigate, isOpen, onClose }) => {
-  const { language, activeRole, hasPermission } = useApp();
+  const { language, activeRole, hasPermission, profile } = useApp();
+  const brandName = language === 'ta'
+    ? (profile.shopNameTamil || profile.shopName || 'கமிஷன் கடை')
+    : (profile.shopName || 'COMMISSION SHOP');
   const ROLE_LABELS_TA: Record<string, string> = {
     Manager: 'மேலாளர்',
     Supervisor: 'மேற்பார்வையாளர்',
@@ -256,7 +259,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentPath, onNavigate, isOpe
         <button
           type="button"
           onClick={() => handleNav('/dashboard')}
-          title={language === 'ta' ? 'கேவிஎஸ் டிரேடர்ஸ்' : 'KVS TRADERS'}
+          title={brandName}
           className="mb-4 flex size-11 items-center justify-center rounded-2xl bg-[#F59E0B] text-[#062427] shadow-lg transition-all hover:scale-105 cursor-pointer"
         >
           <Sprout className="size-6 stroke-[2.5]" />
@@ -304,7 +307,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentPath, onNavigate, isOpe
         <div className="flex items-start justify-between">
           <div className="min-w-0">
             <div className="text-[16px] font-bold tracking-tight text-white truncate">
-              {language === 'ta' ? 'கேவிஎஸ் டிரேடர்ஸ்' : 'KVS TRADERS'}
+              {brandName}
             </div>
             <div className="text-[11px] text-[#4DD0C0]/80 truncate">
               {language === 'ta' ? 'செயல்பாட்டு கட்டுப்பாடு' : 'Operations Control'}

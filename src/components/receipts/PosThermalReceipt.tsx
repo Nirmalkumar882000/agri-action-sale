@@ -46,7 +46,7 @@ export const PosThermalReceipt: React.FC<PosThermalReceiptProps> = ({
                 type="button"
                 onClick={() => onSwitchFormat('a5')}
                 className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition-all border border-slate-700 cursor-pointer"
-                title="Switch to KVS A5 Sheet"
+                title="Switch to A5 Sheet"
               >
                 A5 Sheet
               </button>
@@ -69,7 +69,7 @@ export const PosThermalReceipt: React.FC<PosThermalReceiptProps> = ({
           </div>
         </div>
 
-        {/* 80mm thermal slip – same KVS bill design as the A5 sheet */}
+        {/* 80mm thermal slip – same Commission Shop bill design as the A5 sheet */}
         <div className="overflow-y-auto p-3 sm:p-4 bg-slate-100 print-chit-container">
           <div ref={billRef} className="mx-auto w-full max-w-[80mm] bg-white px-3 py-4 shadow-sm">
             <KvsBillBody lines={lines} inv={inv} size="pos" />

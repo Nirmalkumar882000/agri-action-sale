@@ -23,7 +23,7 @@ export const localizeBilingual = (value: string | undefined | null, lang: Langua
 export const translations: Record<Language, Record<string, string>> = {
   en: {
     // Brand & App
-    appName: 'KVS Banana & Leaves Mandi',
+    appName: 'Commission Shop',
     portalSubtitle: 'Banana & Banana Leaves Wholesale Commission Mandi',
     searchPlaceholder: 'Search farmers, traders, banana varieties, bills...',
     switchLanguage: 'Language',
@@ -175,7 +175,7 @@ export const translations: Record<Language, Record<string, string>> = {
     tabDailySales: 'Daily Sales Sheet',
     tabFarmerPatti: 'Farmer Settlement Patti',
     tabPosBill: 'POS Thermal Bill (80mm / 3")',
-    tabA5Receipt: 'KVS A5 Sheet Receipt',
+    tabA5Receipt: 'A5 Sheet Receipt',
     tabCompanyProfile: 'Company Profile & Settings',
     exportExcel: 'Export CSV',
     downloadPdf: 'Print Document',
@@ -235,7 +235,7 @@ export const translations: Record<Language, Record<string, string>> = {
   },
   ta: {
     // Brand & App
-    appName: 'கேவிஎஸ் வாழைக்காய் & இலை மண்டி',
+    appName: 'கமிஷன் கடை',
     portalSubtitle: 'வாழைக்காய், இலை கமிஷன் வியாபாரம் & நேரடி ஏல தளம்',
     searchPlaceholder: 'விவசாயிகள், வியாபாரிகள், வாழை ரகங்கள், பில்கள் தேடுக...',
     switchLanguage: 'மொழி',
@@ -383,11 +383,11 @@ export const translations: Record<Language, Record<string, string>> = {
 
     // Reports & Billing
     reportsCenter: 'மண்டி பில்லிங், அறிக்கைகள் & நிறுவன விவரம்',
-    reportsSubtitle: 'POS 80mm தெர்மல் பில், KVS A5 விற்பனை சீட்டு, தமிழ் பட்டி மற்றும் மண்டி நிறுவன அமைப்புகள்.',
+    reportsSubtitle: 'POS 80mm தெர்மல் பில், A5 விற்பனை சீட்டு, தமிழ் பட்டி மற்றும் மண்டி நிறுவன அமைப்புகள்.',
     tabDailySales: 'தினசரி விற்பனை தாள்',
     tabFarmerPatti: 'விவசாயி பட்டி (விற்பனை ரசீது)',
     tabPosBill: 'POS தெர்மல் பில் (80mm)',
-    tabA5Receipt: 'KVS A5 விற்பனை சீட்டு',
+    tabA5Receipt: 'A5 விற்பனை சீட்டு',
     tabCompanyProfile: 'மண்டி நிறுவன விவரங்கள் & அமைப்புகள்',
     exportExcel: 'எக்செல் ஏற்றுமதி',
     downloadPdf: 'அறிக்கை அச்சிடு / PDF',

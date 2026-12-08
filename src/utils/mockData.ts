@@ -17,8 +17,8 @@ import {
 } from '../types';
 
 export const INITIAL_MANDI_PROFILE: MandiProfile = {
-  shopName: 'KVS TRADERS',
-  shopNameTamil: 'கேவிஎஸ் டிரேடர்ஸ்',
+  shopName: 'COMMISSION SHOP',
+  shopNameTamil: 'கமிஷன் கடை',
   tagline: 'Banana & Banana Leaves Wholesale Commission Mandi',
   taglineTamil: 'வாழைக்காய், இலை கமிஷன் வியாபாரம்',
   marketLocation: 'Nayinarkulam Market, Tirunelveli',
@@ -28,7 +28,7 @@ export const INITIAL_MANDI_PROFILE: MandiProfile = {
   address: 'Shop No. 12, Nayinarkulam Wholesale Market, Tirunelveli, Tamil Nadu - 627006',
   addressTamil: 'கடை எண் 12, நயினார்குளம் மொத்த மார்க்கெட், திருநெல்வேலி, தமிழ்நாடு - 627006',
   phone: '0462-2332710 / +91 94431 82910',
-  email: 'kvs.banana.mandi@velaanbay.com',
+  email: 'commission.shop@velaanbay.com',
   defaultCommissionPercent: 10.0,
   defaultCooliePerUnit: 16,
   defaultRentPerUnit: 60,
@@ -1123,7 +1123,7 @@ export const INITIAL_SMS_LOGS: SmsLogEntry[] = [
     date: '30-09-2026',
     time: '14:20:15',
     status: 'SENT',
-    messageText: 'Auction Bill #101: 1 Bundle Poovan Leaves awarded for ₹100. KVS Traders Nayinarkulam.',
+    messageText: 'Auction Bill #101: 1 Bundle Poovan Leaves awarded for ₹100. Commission Shop Nayinarkulam.',
     charges: 0.25,
   },
   {
@@ -1133,7 +1133,7 @@ export const INITIAL_SMS_LOGS: SmsLogEntry[] = [
     date: '30-09-2026',
     time: '14:21:02',
     status: 'SENT',
-    messageText: 'Auction Bill #102: 8 Bunch Nadu Banana awarded for ₹380. KVS Traders Nayinarkulam.',
+    messageText: 'Auction Bill #102: 8 Bunch Nadu Banana awarded for ₹380. Commission Shop Nayinarkulam.',
     charges: 0.25,
   },
   {
@@ -1448,7 +1448,7 @@ export const INITIAL_LEDGER_ENTRIES: LedgerEntry[] = [
     time: '08:15:30',
     type: 'COMMISSION_INCOME',
     partyType: 'Mandi',
-    partyName: 'KVS TRADERS (Mandi Account)',
+    partyName: 'COMMISSION SHOP (Mandi Account)',
     debit: 0,
     credit: 380,
     runningBalance: 380,
@@ -1506,7 +1506,7 @@ export const INITIAL_LEDGER_ENTRIES: LedgerEntry[] = [
     time: '08:45:12',
     type: 'COMMISSION_INCOME',
     partyType: 'Mandi',
-    partyName: 'KVS TRADERS (Mandi Account)',
+    partyName: 'COMMISSION SHOP (Mandi Account)',
     debit: 0,
     credit: 49,
     runningBalance: 429,
@@ -1635,7 +1635,7 @@ export const INITIAL_MANDI_EXPENSES: MandiExpense[] = [
     paymentMode: 'Cash',
     paidTo: 'Sri Ram Offset Printers, Tirunelveli',
     paidFromAccount: 'Cash Drawer',
-    remarks: 'KVS Mandi A5 Portrait 3-ply bill book printing & thermal rolls',
+    remarks: 'Commission Shop A5 Portrait 3-ply bill book printing & thermal rolls',
   },
   {
     id: 'exp-4',

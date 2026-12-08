@@ -291,7 +291,7 @@ export const OnlineAuctionView: React.FC<OnlineAuctionViewProps> = ({ onNavigate
                     className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-950 text-white hover:bg-slate-800 text-xs font-black shadow-xs cursor-pointer"
                   >
                     <Printer className="w-3.5 h-3.5 text-amber-400" />
-                    <span>{tx('Print KVS A5 Chit', 'KVS A5 சீட்டு அச்சிடு')}</span>
+                    <span>{tx('Print A5 Chit', 'A5 சீட்டு அச்சிடு')}</span>
                   </button>
                   <button
                     onClick={() => {

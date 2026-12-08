@@ -343,7 +343,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `KVS_Financial_Ledger_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `Commission_Shop_Ledger_${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
   };
 

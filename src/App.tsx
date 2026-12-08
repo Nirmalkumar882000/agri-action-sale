@@ -23,7 +23,7 @@ import { WorkforceSalaryPayrollView } from './views/WorkforceSalaryPayrollView';
 export const AppContent: React.FC = () => {
   const [currentPath, setCurrentPath] = useState<string>('/dashboard');
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
-  const { hasPermission, theme, isLoading, loadingMessage, tx } = useApp();
+  const { hasPermission, theme, isLoading, loadingMessage, tx, profile, language } = useApp();
 
   const isAllowed = hasPermission(currentPath);
 
@@ -104,7 +104,7 @@ export const AppContent: React.FC = () => {
             </div>
             <div>
               <h3 className="font-black text-sm text-slate-900 dark:text-white uppercase tracking-wider">
-                {tx('KVS Banana Mandi', 'கேவிஎஸ் வாழை மண்டி')}
+                {language === 'ta' ? (profile.shopNameTamil || profile.shopName || 'கமிஷன் கடை') : (profile.shopName || 'COMMISSION SHOP')}
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-medium">
                 {loadingMessage || tx('Processing Mandi operation...', 'மண்டி செயல்பாடு நடைபெறுகிறது...')}

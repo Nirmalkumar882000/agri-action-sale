@@ -63,7 +63,7 @@ export const KvsA5Receipt: React.FC<KvsA5ReceiptProps> = ({ transaction, profile
           </div>
         </div>
 
-        {/* KVS A5 bill (148mm x 210mm) */}
+        {/* Commission Shop A5 bill (148mm x 210mm) */}
         <div className="overflow-y-auto overflow-x-auto p-3 sm:p-6 bg-slate-100 print-chit-container">
           <div ref={billRef} className="mx-auto w-full max-w-[148mm] bg-white px-6 py-6 sm:px-8 shadow-sm">
             <KvsBillBody lines={lines} inv={inv} size="a5" />

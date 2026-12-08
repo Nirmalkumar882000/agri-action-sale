@@ -673,7 +673,7 @@ export const BuyersView: React.FC<BuyersViewProps> = ({ onNavigate }) => {
                   <br />
                   {tx('Total Balance', 'மொத்த பாக்கி')}: <strong>₹{whatsAppBuyer.outstandingDues.toLocaleString('en-IN')}</strong>
                 </p>
-                <p>{tx('Kindly arrange immediate payment. - KVS Commission Mandi.', 'உடனடி பட்டுவாடா செய்யுமாறு கேட்டுக்கொள்கிறோம். - கேவிஎஸ் கமிஷன் மண்டி.')}</p>
+                <p>{tx('Kindly arrange immediate payment. - Commission Shop.', 'உடனடி பட்டுவாடா செய்யுமாறு கேட்டுக்கொள்கிறோம். - கமிஷன் கடை.')}</p>
               </div>
 
               <div className="text-slate-500 text-[11px]">

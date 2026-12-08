@@ -833,7 +833,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                                         setReceiptFormat('a5');
                                       }}
                                       className="flex-1 py-1 rounded-md bg-emerald-100 dark:bg-emerald-950 hover:bg-emerald-200 dark:hover:bg-emerald-900 text-emerald-900 dark:text-emerald-300 text-[10px] font-bold border border-emerald-300 dark:border-emerald-800 flex items-center justify-center gap-1 cursor-pointer"
-                                      title={tx('Print KVS A5 Sheet Bill', 'KVS A5 தாள் பில் அச்சிடு')}
+                                      title={tx('Print A5 Sheet Bill', 'A5 தாள் பில் அச்சிடு')}
                                     >
                                       <Printer className="w-3 h-3 text-emerald-700 dark:text-emerald-400" />
                                       <span>{tx('A5 Sheet', 'A5 தாள்')}</span>
@@ -1506,7 +1506,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ onNavigate }) => {
                       className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer shadow-sm"
                     >
                       <Printer className="w-3.5 h-3.5" />
-                      <span>{tx('Print KVS A5 Sheet', 'KVS A5 தாள் அச்சிடு')}</span>
+                      <span>{tx('Print A5 Sheet', 'A5 தாள் அச்சிடு')}</span>
                     </button>
                   </>
                 )}

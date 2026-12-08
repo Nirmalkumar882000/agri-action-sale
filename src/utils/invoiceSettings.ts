@@ -34,7 +34,7 @@ export const BILL_HAS_SIGNATURES: Record<BillDesignKey, boolean> = {
 
 const BILL_HEADINGS: Record<BillDesignKey, string> = {
   a5: '',
-  pos: '', // KVS bill design has no heading band; add one per bill if needed
+  pos: '', // Commission Shop bill design has no heading band; add one per bill if needed
   a4: 'Tax Invoice / Chit',
   patti: '** FARMER SETTLEMENT PATTI / உழவர் விற்பனை பட்டி **',
   advance: '** STAFF ADVANCE VOUCHER / அட்வான்ஸ் ரசீது **',
@@ -55,7 +55,7 @@ const assignDefined = (target: InvoiceSettings, source?: Partial<InvoiceSettings
 const identityDefaults = (profile: MandiProfile): InvoiceSettings => {
   const [primaryPhone = '', ...otherPhones] = (profile.phone || '').split('/').map(p => p.trim());
   return {
-    logoText: (profile.shopName || 'KVS').split(/\s+/)[0],
+    logoText: profile.shopName || 'COMMISSION SHOP',
     title: profile.shopName,
     titleTamil: profile.shopNameTamil,
     description: profile.tagline,

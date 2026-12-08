@@ -238,9 +238,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     getStorage('kvs_branch', INITIAL_MANDI_PROFILE.activeBranch)
   );
 
-  const [profile, setProfileState] = useState<MandiProfile>(() =>
-    getStorage('kvs_profile', INITIAL_MANDI_PROFILE)
-  );
+  const [profile, setProfileState] = useState<MandiProfile>(() => {
+    // One-time rename: replace the old "KVS" shop name saved in this browser with "Commission Shop".
+    const stored = getStorage<MandiProfile>('kvs_profile', INITIAL_MANDI_PROFILE);
+    const json = JSON.stringify(stored);
+    if (!/KVS|கேவிஎஸ்|கே\.வி\.எஸ்/.test(json)) return stored;
+    const renamed = JSON.parse(
+      json
+        .replace(/KVS TRADERS|KVS Traders/g, 'COMMISSION SHOP')
+        .replace(/கேவிஎஸ் டிரேடர்ஸ்|கே\.வி\.எஸ் டிரேடர்ஸ்/g, 'கமிஷன் கடை')
+        .replace(/"KVS"/g, '"COMMISSION SHOP"')
+        .replace(/\bKVS\b/g, 'Commission Shop')
+        .replace(/கேவிஎஸ்|கே\.வி\.எஸ்/g, 'கமிஷன் கடை')
+    ) as MandiProfile;
+    setStorage('kvs_profile', renamed);
+    return renamed;
+  });
   const [sellers, setSellersState] = useState<Seller[]>(() =>
     getStorage('kvs_sellers', INITIAL_SELLERS)
   );
@@ -340,9 +353,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     getStorage('kvs_notifications', [
       {
         id: 'n-1',
-        title: 'KVS Mandi Operating Desk',
+        title: 'Commission Shop Operating Desk',
         message: 'Floor auction desk is ready for banana & leaf trading.',
-        titleTa: 'கேவிஎஸ் மண்டி செயல்பாட்டு மேடை',
+        titleTa: 'கமிஷன் கடை செயல்பாட்டு மேடை',
         messageTa: 'வாழை & இலை வியாபாரத்திற்கு தரை ஏல மேடை தயார்.',
         type: 'info',
         timestamp: '08:00 AM',

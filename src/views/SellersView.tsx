@@ -561,7 +561,7 @@ export const SellersView: React.FC<SellersViewProps> = ({ onNavigate }) => {
                   <br />
                   {tx('Balance amount payable', 'வழங்க வேண்டிய நிலுவை தொகை')}: <strong>₹{whatsAppSeller.payoutBalance.toLocaleString('en-IN')}</strong>
                 </p>
-                <p>{tx('Thank you for your supply! - KVS Commission Mandi, Oddanchatram.', 'தங்கள் வரவுக்கு நன்றி! - கேவிஎஸ் கமிஷன் மண்டி, ஒட்டன்சத்திரம்.')}</p>
+                <p>{tx('Thank you for your supply! - Commission Shop.', 'தங்கள் வரவுக்கு நன்றி! - கமிஷன் கடை.')}</p>
               </div>
 
               <div className="text-slate-500 text-[11px]">

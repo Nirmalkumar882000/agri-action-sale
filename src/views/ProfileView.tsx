@@ -119,7 +119,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
   const [bankName, setBankName] = useState('HDFC Bank - Tirunelveli Junction');
   const [accountNo, setAccountNo] = useState('50200088991122');
   const [ifscCode, setIfscCode] = useState('HDFC0001234');
-  const [upiId, setUpiId] = useState('kvstraders@hdfcbank');
+  const [upiId, setUpiId] = useState('commissionshop@hdfcbank');
 
 
   const handleCopy = (text: string, key: string) => {
@@ -171,14 +171,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
     if (
       confirm(
         tx(
-          'Reset all Mandi profile and statutory settings to default KVS values?',
-          'அனைத்து மண்டி சுயவிவர மற்றும் சட்டப்பூர்வ அமைப்புகளையும் KVS இயல்புநிலை மதிப்புகளுக்கு மீட்டமைக்கவா?'
+          'Reset all Mandi profile and statutory settings to default values?',
+          'அனைத்து மண்டி சுயவிவர மற்றும் சட்டப்பூர்வ அமைப்புகளையும் இயல்புநிலை மதிப்புகளுக்கு மீட்டமைக்கவா?'
         )
       )
     ) {
       const defaultProf: MandiProfile = {
-        shopName: 'KVS TRADERS',
-        shopNameTamil: 'கே.வி.எஸ் டிரேடர்ஸ்',
+        shopName: 'COMMISSION SHOP',
+        shopNameTamil: 'கமிஷன் கடை',
         tagline: 'Banana & Banana Leaves Wholesale Commission Mandi',
         taglineTamil: 'வாழைக்காய் & வாழை இலை கமிஷன் மண்டி',
         marketLocation: 'Nayinarkulam APMC Market Yard, Tirunelveli - 627006',
@@ -188,7 +188,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
         address: 'Shop No. 12 & 14, Commercial Banana Complex, Nayinarkulam, Tirunelveli - 627006',
         addressTamil: 'கடை எண் 12 & 14, வாழை வணிக வளாகம், நயினார்குளம், திருநெல்வேலி - 627006',
         phone: '94431 23456 / 98421 87654',
-        email: 'kvs.traders.mandi@gmail.com',
+        email: 'commission.shop.mandi@gmail.com',
         defaultCommissionPercent: 10,
         defaultCooliePerUnit: 2,
         defaultRentPerUnit: 1,
@@ -204,7 +204,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
       updateProfile(defaultProf);
       addNotification(
         tx('Profile Reset', 'சுயவிவரம் மீட்டமைக்கப்பட்டது'),
-        tx('Reset to default KVS Traders Mandi profile.', 'KVS டிரேடர்ஸ் மண்டியின் இயல்புநிலை சுயவிவரத்திற்கு மீட்டமைக்கப்பட்டது.'),
+        tx('Reset to default Commission Shop profile.', 'கமிஷன் கடையின் இயல்புநிலை சுயவிவரத்திற்கு மீட்டமைக்கப்பட்டது.'),
         'info'
       );
     }
@@ -267,7 +267,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
             type="button"
             onClick={handleResetDefaults}
             className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
-            title={tx('Reset to official KVS defaults', 'அதிகாரப்பூர்வ KVS இயல்புநிலைக்கு மீட்டமை')}
+            title={tx('Reset to official defaults', 'அதிகாரப்பூர்வ இயல்புநிலைக்கு மீட்டமை')}
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">{tx('Reset Defaults', 'இயல்புநிலைக்கு மீட்டமை')}</span>
@@ -296,7 +296,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
                   : 'Mandi profile & statutory settings successfully saved!'}
               </p>
               <p className="text-[11px] text-emerald-700 dark:text-emerald-300">
-                {tx('All POS invoices, KVS A5 Sheets, farmer settlements, and header titles are updated immediately across the system.', 'அனைத்து POS பில்கள், KVS A5 தாள்கள், விவசாயி பட்டிகள் மற்றும் தலைப்புகள் உடனடியாக புதுப்பிக்கப்பட்டன.')}
+                {tx('All POS invoices, A5 Sheets, farmer settlements, and header titles are updated immediately across the system.', 'அனைத்து POS பில்கள், A5 தாள்கள், விவசாயி பட்டிகள் மற்றும் தலைப்புகள் உடனடியாக புதுப்பிக்கப்பட்டன.')}
               </p>
             </div>
           </div>
@@ -417,7 +417,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
                   value={formData.shopName}
                   onChange={e => setFormData({ ...formData, shopName: e.target.value })}
                   className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 font-bold bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
-                  placeholder={tx('e.g. KVS TRADERS', 'எ.கா. KVS TRADERS')}
+                  placeholder={tx('e.g. COMMISSION SHOP', 'எ.கா. COMMISSION SHOP')}
                 />
               </div>
 
@@ -527,7 +527,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
                     value={formData.email}
                     onChange={e => setFormData({ ...formData, email: e.target.value })}
                     className="w-full pl-9 p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
-                    placeholder="kvs.traders.mandi@gmail.com"
+                    placeholder="commission.shop.mandi@gmail.com"
                   />
                 </div>
               </div>
@@ -839,7 +839,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
                     value={upiId}
                     onChange={e => setUpiId(e.target.value)}
                     className="w-full pl-9 p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 font-mono bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
-                    placeholder="kvstraders@hdfcbank"
+                    placeholder="commissionshop@hdfcbank"
                   />
                 </div>
               </div>
@@ -937,7 +937,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
                     value={inv.logoText}
                     onChange={e => setInv('logoText', e.target.value)}
                     className={`${inputCls} font-black tracking-widest uppercase`}
-                    placeholder={inherited.logoText || "KVS"}
+                    placeholder={inherited.logoText || "CS"}
                   />
                 </div>
                 )}
@@ -967,7 +967,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
                     value={inv.title}
                     onChange={e => setInv('title', e.target.value)}
                     className={`${inputCls} font-bold`}
-                    placeholder={inherited.title || "KVS TRADERS"}
+                    placeholder={inherited.title || "COMMISSION SHOP"}
                   />
                 </div>
                 )}

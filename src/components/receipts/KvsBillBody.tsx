@@ -3,8 +3,8 @@ import { AuctionTransaction, InvoiceSettings } from '../../types';
 import { invoicePhones, invoiceStatutoryLine } from '../../utils/invoiceSettings';
 
 /**
- * The KVS mandi bill layout (matches the shop's printed bill):
- *   Ph / KVS box / description / address
+ * The Commission Shop bill layout (matches the shop's printed bill):
+ *   Ph / shop-name box / description / address
  *   எண் · தேதி, ஊர், பெயர், தார் · இலை totals
  *   ***** அளவு · தொகை *****, item lines
  *   ***** வாடகை / கூலி / மகமை / கமிஷன் *****
@@ -72,7 +72,7 @@ export const KvsBillBody: React.FC<KvsBillBodyProps> = ({ lines, inv, size }) =>
       {/* Logo box */}
       {inv.logoText && (
         <div className="text-center">
-          <span className={`inline-block border-2 border-black rounded-[3px] py-0.5 font-black tracking-[0.25em] ${t.logo}`}>
+          <span className={`inline-block border-2 border-black rounded-[3px] py-0.5 font-black ${inv.logoText.length > 8 ? 'tracking-[0.1em]' : 'tracking-[0.25em]'} ${t.logo}`}>
             {inv.logoText}
           </span>
         </div>
