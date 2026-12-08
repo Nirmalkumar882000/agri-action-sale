@@ -76,7 +76,9 @@
   .print-only {
     display: block !important;
   }
-  .print-chit-container {
+  .print-chit-container,
+  .print-chit-container > * {
+    background: white !important;
     box-shadow: none !important;
     border: none !important;
     margin: 0 !important;

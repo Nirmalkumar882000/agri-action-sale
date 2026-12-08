@@ -301,7 +301,11 @@ export interface MandiProfile {
   branches: string[];
   /** Header / footer details printed on every POS slip, A5 sheet, A4 invoice and report. */
   invoice?: Partial<InvoiceSettings>;
+  /** Per-bill design overrides on top of the common invoice settings. */
+  billDesigns?: Partial<Record<BillDesignKey, Partial<InvoiceSettings>>>;
 }
+
+export type BillDesignKey = 'a5' | 'pos' | 'a4' | 'patti' | 'advance' | 'salary' | 'report';
 
 export interface InvoiceSettings {
   /** Short boxed badge on the A5 sheet, e.g. "KVS" */
@@ -328,6 +332,8 @@ export interface InvoiceSettings {
   showLicense: boolean;
   /** Signature lines (Buyer Sign / For firm) on sale bills */
   showSignatures: boolean;
+  /** Heading band printed on a specific bill (per-bill design) */
+  heading: string;
   posSlipHeading: string;
   a4InvoiceHeading: string;
   footerNote: string;

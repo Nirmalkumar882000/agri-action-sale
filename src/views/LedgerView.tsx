@@ -1,4 +1,5 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
+import { printElement } from '../utils/printElement';
 import { useApp } from '../context/AppContext';
 import { LedgerEntry, PaymentMode, MandiExpense } from '../types';
 import {
@@ -25,6 +26,13 @@ import {
   TrendingUp,
 } from 'lucide-react';
 
+type PeriodKey = 'all' | 'today' | 'week' | 'month' | 'year' | 'custom';
+
+const LEDGER_TYPES: LedgerEntry['type'][] = [
+  'AUCTION_SALE', 'FARMER_PAYOUT', 'BUYER_COLLECTION', 'COMMISSION_INCOME',
+  'SERVICE_FEE', 'EXPENSE_PAYMENT', 'STAFF_ADVANCE', 'SALARY_PAYOUT',
+];
+
 interface LedgerViewProps {
   onNavigate?: (path: string) => void;
 }
@@ -37,6 +45,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
     pick,
     profile,
     ledgerEntries,
+    transactions,
     sellers,
     buyers,
     mandiExpenses,
@@ -48,9 +57,14 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
   // Search & Filter state
   const [searchTerm, setSearchTerm] = useState('');
   const [accountFilter, setAccountFilter] = useState<'ALL' | 'Farmer' | 'Buyer' | 'Mandi' | 'Staff' | 'Expense'>('ALL');
-  const [selectedPartyId, setSelectedPartyId] = useState<string>('ALL');
+  const [sellerFilter, setSellerFilter] = useState<string>('ALL');
+  const [buyerFilter, setBuyerFilter] = useState<string>('ALL');
   const [paymentModeFilter, setPaymentModeFilter] = useState<'ALL' | PaymentMode>('ALL');
-  const [typeFilter, setTypeFilter] = useState<'ALL' | string>('ALL');
+  const [typeFilter, setTypeFilter] = useState<'ALL' | LedgerEntry['type']>('ALL');
+  // Date period: All / Today / This week (Mon–today) / This month / This year / Custom range
+  const [periodFilter, setPeriodFilter] = useState<PeriodKey>('all');
+  const [customFrom, setCustomFrom] = useState('');
+  const [customTo, setCustomTo] = useState('');
 
   // Modals state
   const [showPayoutModal, setShowPayoutModal] = useState(false);
@@ -130,43 +144,135 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
     return entry.partyName;
   };
 
-  // Filtered Ledger entries
-  const filteredEntries = useMemo(() => {
-    return ledgerEntries.filter(entry => {
-      // Account filter
-      if (accountFilter === 'Farmer' && entry.partyType !== 'Farmer') return false;
-      if (accountFilter === 'Buyer' && entry.partyType !== 'Buyer') return false;
-      if (accountFilter === 'Mandi' && entry.partyType !== 'Mandi' && entry.partyType !== 'Expense') return false;
-      if (accountFilter === 'Staff' && entry.partyType !== 'Staff') return false;
-      if (accountFilter === 'Expense' && entry.partyType !== 'Expense') return false;
+  // ── Filters ──
+  // Ledger dates are DD/MM/YYYY.
+  const entryTime = (date: string) => {
+    if (!date) return 0;
+    if (date.includes('/')) {
+      const [d, m, y] = date.split('/').map(Number);
+      return new Date(y, m - 1, d).getTime();
+    }
+    return new Date(date).getTime() || 0;
+  };
 
-      // Party-specific filter
-      if (selectedPartyId !== 'ALL') {
-        if (entry.partyId && entry.partyId !== selectedPartyId) return false;
-        if (!entry.partyId && !entry.partyName.toLowerCase().includes(selectedPartyId.toLowerCase())) return false;
+  const periodRange = useMemo((): [number, number] | null => {
+    if (periodFilter === 'all') return null;
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const endOfToday = startOfToday + 86400000 - 1;
+    switch (periodFilter) {
+      case 'today':
+        return [startOfToday, endOfToday];
+      case 'week':
+        return [startOfToday - ((now.getDay() + 6) % 7) * 86400000, endOfToday];
+      case 'month':
+        return [new Date(now.getFullYear(), now.getMonth(), 1).getTime(), endOfToday];
+      case 'year':
+        return [new Date(now.getFullYear(), 0, 1).getTime(), endOfToday];
+      case 'custom': {
+        const from = customFrom ? new Date(customFrom + 'T00:00:00').getTime() : -Infinity;
+        const to = customTo ? new Date(customTo + 'T00:00:00').getTime() + 86400000 - 1 : Infinity;
+        return [from, to];
       }
+    }
+    return null;
+  }, [periodFilter, customFrom, customTo]);
 
-      // Payment mode filter
-      if (paymentModeFilter !== 'ALL' && entry.paymentMode !== paymentModeFilter) return false;
-      // Type filter
-      if (typeFilter !== 'ALL' && entry.type !== typeFilter) return false;
-      // Search term
-      if (searchTerm.trim()) {
-        const q = searchTerm.toLowerCase();
-        const matchParty = entry.partyName.toLowerCase().includes(q);
-        const matchVoucher = entry.voucherNumber.toLowerCase().includes(q);
-        const matchRef = (entry.referenceNo || '').toLowerCase().includes(q);
-        const matchNarration = entry.narration.toLowerCase().includes(q);
-        const matchTamil = (entry.narrationTamil || '').toLowerCase().includes(q);
-        return matchParty || matchVoucher || matchRef || matchNarration || matchTamil;
+  // Bill references (chit numbers) linked to the chosen seller / buyer, so their related
+  // buyer debits and commission lines show up too – not only their own account lines.
+  const sellerRefs = useMemo(
+    () => new Set(transactions.filter(t => t.sellerId === sellerFilter).map(t => t.chitNumber)),
+    [transactions, sellerFilter]
+  );
+  const buyerRefs = useMemo(
+    () => new Set(transactions.filter(t => t.buyerId === buyerFilter).map(t => t.chitNumber)),
+    [transactions, buyerFilter]
+  );
+
+  // Step 1: period + seller + buyer (used for tab counts and the period totals)
+  const scopedEntries = useMemo(() => {
+    return ledgerEntries.filter(entry => {
+      if (periodRange) {
+        const time = entryTime(entry.date);
+        if (!time || time < periodRange[0] || time > periodRange[1]) return false;
+      }
+      if (sellerFilter !== 'ALL') {
+        const own = entry.partyType === 'Farmer' && entry.partyId === sellerFilter;
+        if (!own && !(entry.referenceNo && sellerRefs.has(entry.referenceNo))) return false;
+      }
+      if (buyerFilter !== 'ALL') {
+        const own = entry.partyType === 'Buyer' && entry.partyId === buyerFilter;
+        if (!own && !(entry.referenceNo && buyerRefs.has(entry.referenceNo))) return false;
       }
       return true;
     });
-  }, [ledgerEntries, accountFilter, selectedPartyId, paymentModeFilter, typeFilter, searchTerm]);
+  }, [ledgerEntries, periodRange, sellerFilter, buyerFilter, sellerRefs, buyerRefs]);
+
+  const matchesAccount = (entry: LedgerEntry) => {
+    if (accountFilter === 'Farmer') return entry.partyType === 'Farmer';
+    if (accountFilter === 'Buyer') return entry.partyType === 'Buyer';
+    if (accountFilter === 'Mandi') return entry.partyType === 'Mandi' || entry.partyType === 'Expense';
+    if (accountFilter === 'Staff') return entry.partyType === 'Staff';
+    if (accountFilter === 'Expense') return entry.partyType === 'Expense';
+    return true;
+  };
+
+  // Step 2: account tab, voucher type, payment mode and search
+  const filteredEntries = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return scopedEntries.filter(entry => {
+      if (!matchesAccount(entry)) return false;
+      if (paymentModeFilter !== 'ALL' && entry.paymentMode !== paymentModeFilter) return false;
+      if (typeFilter !== 'ALL' && entry.type !== typeFilter) return false;
+      if (q) {
+        return (
+          entry.partyName.toLowerCase().includes(q) ||
+          entry.voucherNumber.toLowerCase().includes(q) ||
+          (entry.referenceNo || '').toLowerCase().includes(q) ||
+          entry.narration.toLowerCase().includes(q) ||
+          (entry.narrationTamil || '').toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scopedEntries, accountFilter, paymentModeFilter, typeFilter, searchTerm]);
+
+  const filteredDebit = filteredEntries.reduce((sum, e) => sum + e.debit, 0);
+  const filteredCredit = filteredEntries.reduce((sum, e) => sum + e.credit, 0);
+
+  const periodLabels: Record<PeriodKey, string> = {
+    all: tx('All', 'அனைத்தும்'),
+    today: tx('Today', 'இன்று'),
+    week: tx('This Week', 'இந்த வாரம்'),
+    month: tx('This Month', 'இந்த மாதம்'),
+    year: tx('This Year', 'இந்த ஆண்டு'),
+    custom: tx('Custom', 'தனிப்பயன்'),
+  };
+  const activeFilterCount =
+    (periodFilter !== 'all' ? 1 : 0) +
+    (sellerFilter !== 'ALL' ? 1 : 0) +
+    (buyerFilter !== 'ALL' ? 1 : 0) +
+    (accountFilter !== 'ALL' ? 1 : 0) +
+    (typeFilter !== 'ALL' ? 1 : 0) +
+    (paymentModeFilter !== 'ALL' ? 1 : 0) +
+    (searchTerm.trim() ? 1 : 0);
+  const resetFilters = () => {
+    setPeriodFilter('all');
+    setCustomFrom('');
+    setCustomTo('');
+    setSellerFilter('ALL');
+    setBuyerFilter('ALL');
+    setAccountFilter('ALL');
+    setTypeFilter('ALL');
+    setPaymentModeFilter('ALL');
+    setSearchTerm('');
+  };
 
   // Overall Financial Aggregates
-  const totalCredit = useMemo(() => ledgerEntries.reduce((sum, e) => sum + e.credit, 0), [ledgerEntries]);
-  const totalDebit = useMemo(() => ledgerEntries.reduce((sum, e) => sum + e.debit, 0), [ledgerEntries]);
+  // Inflow / outflow follow the selected period, seller and buyer.
+  const totalCredit = useMemo(() => scopedEntries.reduce((sum, e) => sum + e.credit, 0), [scopedEntries]);
+  const totalDebit = useMemo(() => scopedEntries.reduce((sum, e) => sum + e.debit, 0), [scopedEntries]);
   const netCashBalance = totalCredit - totalDebit;
 
   const totalFarmerPayables = useMemo(() => sellers.reduce((sum, s) => sum + s.payoutBalance, 0), [sellers]);
@@ -241,6 +347,11 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
     a.click();
   };
 
+  // Print just the ledger table (A4 landscape), not the whole screen.
+  const ledgerTableRef = useRef<HTMLDivElement>(null);
+  const handlePrintLedger = () =>
+    printElement(ledgerTableRef.current, { paper: 'A4-landscape', title: `Ledger-${new Date().toLocaleDateString('en-GB').split('/').join('-')}` });
+
   return (
     <div className="space-y-6">
       {/* Page Header */}
@@ -302,7 +413,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
           </button>
 
           <button
-            onClick={() => window.print()}
+            onClick={handlePrintLedger}
             className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 dark:bg-slate-700 hover:bg-slate-900 text-white text-xs font-bold transition-all cursor-pointer"
           >
             <Printer className="w-4 h-4" />
@@ -327,7 +438,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
             ₹{totalCredit.toLocaleString('en-IN')}
           </div>
           <div className="mt-1 text-[11px] text-slate-400">
-            {language === 'ta' ? 'வியாபாரி வசூல் & கமிஷன் வரவுகள்' : 'Trader collections & mandi fees'}
+            {tx('Trader collections & mandi fees', 'வியாபாரி வசூல் & கமிஷன் வரவுகள்')} · {periodLabels[periodFilter]}
           </div>
         </div>
 
@@ -345,7 +456,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
             ₹{totalDebit.toLocaleString('en-IN')}
           </div>
           <div className="mt-1 text-[11px] text-slate-400">
-            {language === 'ta' ? 'விவசாயி பட்டுவாடா & செலவுகள்' : 'Farmer payouts & expenses'}
+            {tx('Farmer payouts & expenses', 'விவசாயி பட்டுவாடா & செலவுகள்')} · {periodLabels[periodFilter]}
           </div>
         </div>
 
@@ -392,7 +503,6 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
           type="button"
           onClick={() => {
             setAccountFilter('ALL');
-            setSelectedPartyId('ALL');
           }}
           className={`px-4 py-2 rounded-xl transition-all flex items-center gap-2 cursor-pointer ${
             accountFilter === 'ALL'
@@ -403,7 +513,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
           <Wallet className="w-3.5 h-3.5" />
           <span>{language === 'ta' ? 'அனைத்து கணக்குகள்' : 'All Accounts'}</span>
           <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-white/20">
-            {ledgerEntries.length}
+            {scopedEntries.length}
           </span>
         </button>
 
@@ -411,7 +521,6 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
           type="button"
           onClick={() => {
             setAccountFilter('Farmer');
-            setSelectedPartyId('ALL');
           }}
           className={`px-4 py-2 rounded-xl transition-all flex items-center gap-2 cursor-pointer ${
             accountFilter === 'Farmer'
@@ -422,7 +531,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
           <User className="w-3.5 h-3.5" />
           <span>{tx('Seller (Farmer) Ledger', 'விவசாயி பேரேடு')}</span>
           <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-white/20">
-            {ledgerEntries.filter(e => e.partyType === 'Farmer').length}
+            {scopedEntries.filter(e => e.partyType === 'Farmer').length}
           </span>
         </button>
 
@@ -430,7 +539,6 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
           type="button"
           onClick={() => {
             setAccountFilter('Buyer');
-            setSelectedPartyId('ALL');
           }}
           className={`px-4 py-2 rounded-xl transition-all flex items-center gap-2 cursor-pointer ${
             accountFilter === 'Buyer'
@@ -441,7 +549,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
           <Building2 className="w-3.5 h-3.5" />
           <span>{tx('Buyer (Trader) Ledger', 'வியாபாரி பேரேடு')}</span>
           <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-white/20">
-            {ledgerEntries.filter(e => e.partyType === 'Buyer').length}
+            {scopedEntries.filter(e => e.partyType === 'Buyer').length}
           </span>
         </button>
 
@@ -449,7 +557,6 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
           type="button"
           onClick={() => {
             setAccountFilter('Mandi');
-            setSelectedPartyId('ALL');
           }}
           className={`px-4 py-2 rounded-xl transition-all flex items-center gap-2 cursor-pointer ${
             accountFilter === 'Mandi'
@@ -460,74 +567,140 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
           <TrendingUp className="w-3.5 h-3.5" />
           <span>{tx('Agent (Mandi P&L) Ledger', 'முகவர் (மண்டி லாப-நஷ்ட) பேரேடு')}</span>
           <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-white/20">
-            {ledgerEntries.filter(e => e.partyType === 'Mandi' || e.partyType === 'Expense').length}
+            {scopedEntries.filter(e => e.partyType === 'Mandi' || e.partyType === 'Expense').length}
           </span>
         </button>
       </div>
 
-      {/* Filter and Search Bar */}
-      <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
-        {/* Search Input */}
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input
-            type="text"
-            value={searchTerm}
-            onChange={e => setSearchTerm(e.target.value)}
-            placeholder={
-              language === 'ta'
-                ? 'வவுச்சர் எண், பார்ட்டி பெயர், பில் எண், குறிப்பு கொண்டு தேடுக...'
-                : 'Search voucher #, party name, reference, remarks...'
-            }
-            className="w-full pl-9 pr-4 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-          />
-          {searchTerm && (
+      {/* Filters: period, seller, buyer, account, voucher type, payment mode, search */}
+      <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-3">
+        {/* Row 1: period */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="flex items-center gap-1.5 text-xs font-black text-slate-700 dark:text-slate-300">
+              <Calendar className="w-4 h-4 text-emerald-600" />
+              {tx('Period', 'காலம்')}
+            </span>
+            <div role="tablist" aria-label={tx('Period', 'காலம்')} className="inline-flex flex-wrap rounded-xl bg-slate-100 dark:bg-slate-800 p-1">
+              {(Object.keys(periodLabels) as PeriodKey[]).map(key => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={periodFilter === key}
+                  onClick={() => setPeriodFilter(key)}
+                  className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                    periodFilter === key
+                      ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 shadow-xs'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                  }`}
+                >
+                  {periodLabels[key]}
+                </button>
+              ))}
+            </div>
+            {periodFilter === 'custom' && (
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <input
+                  type="date"
+                  value={customFrom}
+                  max={customTo || undefined}
+                  onChange={e => setCustomFrom(e.target.value)}
+                  aria-label={tx('From date', 'தொடக்க தேதி')}
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-medium dark:[color-scheme:dark]"
+                />
+                <span className="font-bold text-slate-400">{tx('to', 'வரை')}</span>
+                <input
+                  type="date"
+                  value={customTo}
+                  min={customFrom || undefined}
+                  onChange={e => setCustomTo(e.target.value)}
+                  aria-label={tx('To date', 'முடிவு தேதி')}
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-medium dark:[color-scheme:dark]"
+                />
+              </div>
+            )}
+          </div>
+
+          {activeFilterCount > 0 && (
             <button
-              onClick={() => setSearchTerm('')}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+              type="button"
+              onClick={resetFilters}
+              className="self-start lg:self-auto px-3 py-1.5 rounded-lg text-xs text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 font-bold flex items-center gap-1 cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
+              {tx(`Clear all filters (${activeFilterCount})`, `அனைத்து வடிகட்டிகளையும் நீக்கு (${activeFilterCount})`)}
             </button>
           )}
         </div>
 
-        {/* Filter Pills */}
-        <div className="flex items-center gap-2 flex-wrap">
-          {/* Contextual Party Selector for Farmer or Buyer */}
-          {accountFilter === 'Farmer' && (
-            <select
-              value={selectedPartyId}
-              onChange={e => setSelectedPartyId(e.target.value)}
-              className="px-3 py-2 text-xs rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 font-bold focus:outline-none focus:ring-2 focus:ring-amber-500 cursor-pointer"
-            >
-              <option value="ALL">{tx('All Farmers / Sellers', 'அனைத்து விவசாயிகள்')}</option>
-              {sellers.map(s => (
-                <option key={s.id} value={s.id}>
-                  {pick(s.name, s.nameTamil)} ({s.village})
-                </option>
-              ))}
-            </select>
-          )}
+        {/* Row 2: search + dropdowns */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2">
+          <div className="relative sm:col-span-2 lg:col-span-4">
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={e => setSearchTerm(e.target.value)}
+              placeholder={tx('Search voucher #, party, bill ref, remarks...', 'வவுச்சர், பார்ட்டி, பில் எண், குறிப்பு தேடுக...')}
+              className="w-full pl-9 pr-8 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={() => setSearchTerm('')}
+                aria-label={tx('Clear search', 'தேடலை நீக்கு')}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
 
-          {accountFilter === 'Buyer' && (
-            <select
-              value={selectedPartyId}
-              onChange={e => setSelectedPartyId(e.target.value)}
-              className="px-3 py-2 text-xs rounded-xl border border-blue-300 dark:border-blue-700 bg-blue-50 dark:bg-blue-950/40 text-blue-900 dark:text-blue-200 font-bold focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
-            >
-              <option value="ALL">{tx('All Buyers', 'அனைத்து வியாபாரிகள்')}</option>
-              {buyers.map(b => (
-                <option key={b.id} value={b.id}>
-                  [{b.paddleNumber}] {pick(b.tradeName, b.tradeNameTamil)}
-                </option>
-              ))}
-            </select>
-          )}
-          {/* Account Filter */}
+          {/* Seller (farmer) */}
+          <select
+            value={sellerFilter}
+            onChange={e => setSellerFilter(e.target.value)}
+            aria-label={tx('Seller filter', 'விவசாயி வடிகட்டி')}
+            className={`lg:col-span-2 px-3 py-2 text-xs rounded-xl border font-bold focus:outline-none focus:ring-2 focus:ring-amber-500 cursor-pointer ${
+              sellerFilter !== 'ALL'
+                ? 'border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200'
+                : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200'
+            }`}
+          >
+            <option value="ALL">{tx('All Sellers', 'அனைத்து விவசாயிகள்')}</option>
+            {sellers.map(s => (
+              <option key={s.id} value={s.id}>
+                {pick(s.name, s.nameTamil)} ({s.village})
+              </option>
+            ))}
+          </select>
+
+          {/* Buyer (trader) */}
+          <select
+            value={buyerFilter}
+            onChange={e => setBuyerFilter(e.target.value)}
+            aria-label={tx('Buyer filter', 'வியாபாரி வடிகட்டி')}
+            className={`lg:col-span-2 px-3 py-2 text-xs rounded-xl border font-bold focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer ${
+              buyerFilter !== 'ALL'
+                ? 'border-blue-300 dark:border-blue-700 bg-blue-50 dark:bg-blue-950/40 text-blue-900 dark:text-blue-200'
+                : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200'
+            }`}
+          >
+            <option value="ALL">{tx('All Buyers', 'அனைத்து வியாபாரிகள்')}</option>
+            {buyers.map(b => (
+              <option key={b.id} value={b.id}>
+                [{b.paddleNumber}] {pick(b.tradeName, b.tradeNameTamil)}
+              </option>
+            ))}
+          </select>
+
+          {/* Account */}
           <select
             value={accountFilter}
             onChange={e => setAccountFilter(e.target.value as any)}
-            className="px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"
+            aria-label={tx('Account filter', 'கணக்கு வடிகட்டி')}
+            className="lg:col-span-2 px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"
           >
             <option value="ALL">{tx('All Accounts', 'அனைத்து கணக்குகளும்')}</option>
             <option value="Farmer">{tx('Farmers (Sellers)', 'விவசாயி கணக்கு')}</option>
@@ -537,38 +710,61 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
             <option value="Staff">{tx('Staff Suite', 'பணியாளர் / முன்பணம்')}</option>
           </select>
 
-          {/* Payment Mode Filter */}
+          {/* Voucher type */}
+          <select
+            value={typeFilter}
+            onChange={e => setTypeFilter(e.target.value as any)}
+            aria-label={tx('Voucher type filter', 'வவுச்சர் வகை வடிகட்டி')}
+            className="lg:col-span-1 px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"
+          >
+            <option value="ALL">{tx('All Types', 'அனைத்து வகைகள்')}</option>
+            {LEDGER_TYPES.map(type => (
+              <option key={type} value={type}>{entryTypeLabel(type)}</option>
+            ))}
+          </select>
+
+          {/* Payment mode */}
           <select
             value={paymentModeFilter}
             onChange={e => setPaymentModeFilter(e.target.value as any)}
-            className="px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"
+            aria-label={tx('Payment mode filter', 'செலுத்து முறை வடிகட்டி')}
+            className="lg:col-span-1 px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"
           >
-            <option value="ALL">{language === 'ta' ? 'அனைத்து செலுத்து முறைகள்' : 'All Payment Modes'}</option>
+            <option value="ALL">{tx('All Modes', 'அனைத்து முறைகள்')}</option>
             <option value="Cash">{tx('Cash', 'ரொக்கம்')}</option>
             <option value="Bank Transfer">{tx('Bank Transfer', 'வங்கி பரிமாற்றம்')}</option>
             <option value="UPI / GPay">UPI / GPay</option>
             <option value="Cheque">{tx('Cheque', 'காசோலை')}</option>
             <option value="Credit">{tx('Credit Ledger', 'கடன் கணக்கு')}</option>
           </select>
+        </div>
 
-          {/* Reset Filters */}
-          {(accountFilter !== 'ALL' || paymentModeFilter !== 'ALL' || searchTerm !== '') && (
-            <button
-              onClick={() => {
-                setAccountFilter('ALL');
-                setPaymentModeFilter('ALL');
-                setSearchTerm('');
-              }}
-              className="px-2.5 py-1.5 rounded-lg text-xs text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 font-bold"
-            >
-              {language === 'ta' ? 'வடிகட்டி நீக்கு' : 'Reset'}
-            </button>
-          )}
+        {/* Result summary for the current filters */}
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
+          <span className="text-slate-500 dark:text-slate-400">
+            <strong className="text-slate-900 dark:text-white">{filteredEntries.length}</strong> {tx('entries', 'பதிவுகள்')}
+            {periodFilter !== 'all' && <> · {periodLabels[periodFilter]}</>}
+            {periodFilter === 'custom' && (customFrom || customTo) && (
+              <> ({customFrom ? new Date(customFrom + 'T00:00:00').toLocaleDateString('en-GB') : '…'} – {customTo ? new Date(customTo + 'T00:00:00').toLocaleDateString('en-GB') : '…'})</>
+            )}
+          </span>
+          <span className="text-slate-500 dark:text-slate-400">
+            {tx('Debit', 'பற்று')}: <strong className="font-mono text-rose-600">₹{filteredDebit.toLocaleString('en-IN')}</strong>
+          </span>
+          <span className="text-slate-500 dark:text-slate-400">
+            {tx('Credit', 'வரவு')}: <strong className="font-mono text-emerald-600">₹{filteredCredit.toLocaleString('en-IN')}</strong>
+          </span>
+          <span className="text-slate-500 dark:text-slate-400">
+            {tx('Net', 'நிகரம்')}:{' '}
+            <strong className={`font-mono ${filteredCredit - filteredDebit >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
+              ₹{(filteredCredit - filteredDebit).toLocaleString('en-IN')}
+            </strong>
+          </span>
         </div>
       </div>
 
       {/* Ledger Table */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
+      <div ref={ledgerTableRef} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <h3 className="font-black text-sm text-slate-900 dark:text-white uppercase tracking-wider">

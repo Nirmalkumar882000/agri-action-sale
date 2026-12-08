@@ -89,6 +89,8 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
 
   // Inline edit of a completed bill
   const [editingTxnId, setEditingTxnId] = useState<string | null>(null);
+  // Bill waiting for "Return to Pending" confirmation
+  const [returnConfirmTxn, setReturnConfirmTxn] = useState<AuctionTransaction | null>(null);
   const [editForm, setEditForm] = useState<{ qty: number; amount: number; buyerId: string }>({ qty: 0, amount: 0, buyerId: '' });
 
   // Quick Action Modals
@@ -435,14 +437,13 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
     }
   };
 
-  const handleReturnToPending = (txn: AuctionTransaction) => {
-    const ok = window.confirm(
-      tx(
-        `Cancel Bill #${txn.billNumber} and return ${txn.quantity} ${txn.unit} to pending auction?`,
-        `பில் #${txn.billNumber} ரத்து செய்து ${txn.quantity} ${txn.unit} நிலுவை ஏலத்திற்கு திருப்பவா?`
-      )
-    );
-    if (!ok) return;
+  // Opens the in-app confirmation modal; the actual cancel happens in confirmReturnToPending.
+  const handleReturnToPending = (txn: AuctionTransaction) => setReturnConfirmTxn(txn);
+
+  const confirmReturnToPending = () => {
+    const txn = returnConfirmTxn;
+    setReturnConfirmTxn(null);
+    if (!txn) return;
     if (!revertFloorAuctionTransaction(txn.id)) return;
     setEditingTxnId(null);
     setLastSale(prev => {
@@ -1675,6 +1676,88 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
           </div>
         </div>
       )}
+
+      {/* ========================================================================= */}
+      {/* CONFIRM: RETURN BILL TO PENDING                                           */}
+      {/* ========================================================================= */}
+      {returnConfirmTxn && (() => {
+        const t = returnConfirmTxn;
+        const txnLot = lots.find(l => l.id === t.lotId);
+        return (
+          <div
+            className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3 sm:p-4"
+            onClick={() => setReturnConfirmTxn(null)}
+            onKeyDown={e => e.key === 'Escape' && setReturnConfirmTxn(null)}
+          >
+            <div
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="return-confirm-title"
+              onClick={e => e.stopPropagation()}
+              className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 max-w-md w-full overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+            >
+              <div className="p-5 flex gap-3">
+                <div className="w-10 h-10 shrink-0 rounded-full bg-rose-100 dark:bg-rose-950 flex items-center justify-center">
+                  <AlertTriangle className="w-5 h-5 text-rose-600 dark:text-rose-400" />
+                </div>
+                <div className="min-w-0 space-y-1">
+                  <h3 id="return-confirm-title" className="font-extrabold text-sm text-slate-900 dark:text-white">
+                    {tx(`Return Bill #${t.billNumber} to Pending?`, `பில் #${t.billNumber} நிலுவைக்கு திருப்பவா?`)}
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {tx('This bill will be cancelled and its quantity goes back to the auction queue.', 'இந்த பில் ரத்து செய்யப்பட்டு அதன் அளவு மீண்டும் ஏல வரிசைக்கு செல்லும்.')}
+                  </p>
+                </div>
+              </div>
+
+              <div className="mx-5 mb-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 p-3 text-xs space-y-1.5">
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-500">{tx('Product', 'பொருள்')}</span>
+                  <span className="font-bold text-slate-900 dark:text-white text-right">{pick(t.productName, t.productNameTamil)}</span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-500">{tx('Trader', 'வியாபாரி')}</span>
+                  <span className="font-bold text-slate-900 dark:text-white text-right">{t.buyerTradeName} ({t.buyerPaddle})</span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-500">{tx('Quantity returned', 'திரும்பும் அளவு')}</span>
+                  <span className="font-bold font-mono text-slate-900 dark:text-white">
+                    {t.quantity} {lu(t.unit)}
+                    {txnLot && (
+                      <span className="text-emerald-600 font-medium">
+                        {' '}({txnLot.availableQuantity} → {Math.min(txnLot.initialQuantity, txnLot.availableQuantity + t.quantity)})
+                      </span>
+                    )}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-500">{tx('Bill amount reversed', 'திரும்பப்பெறும் தொகை')}</span>
+                  <span className="font-black font-mono text-rose-600">₹{t.grossAmount.toLocaleString('en-IN')}</span>
+                </div>
+              </div>
+
+              <div className="px-5 py-3 bg-slate-50 dark:bg-slate-950/40 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2">
+                <button
+                  type="button"
+                  autoFocus
+                  onClick={() => setReturnConfirmTxn(null)}
+                  className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  {tx('Keep Bill', 'பில்லை வைத்திரு')}
+                </button>
+                <button
+                  type="button"
+                  onClick={confirmReturnToPending}
+                  className="px-4 py-2 rounded-xl text-xs font-black bg-rose-600 hover:bg-rose-700 text-white flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Undo2 className="w-3.5 h-3.5" />
+                  {tx('Yes, Return to Pending', 'ஆம், நிலுவைக்கு திருப்பு')}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* ========================================================================= */}
       {/* MODAL 3: QUICK ADD BUYER MODAL                                            */}

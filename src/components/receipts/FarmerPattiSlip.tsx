@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { Seller, MandiProfile, AuctionTransaction } from '../../types';
 import { Printer, X } from 'lucide-react';
+import { printElement } from '../../utils/printElement';
 import { getInvoiceSettings, invoicePhones, invoiceStatutoryLine } from '../../utils/invoiceSettings';
 
 interface FarmerPattiSlipProps {
@@ -18,7 +19,10 @@ export const FarmerPattiSlip: React.FC<FarmerPattiSlipProps> = ({
   advanceRecovery,
   onClose,
 }) => {
-  const inv = getInvoiceSettings(profile);
+  const inv = getInvoiceSettings(profile, 'patti');
+  // Only the bill itself is printed, on A4 paper.
+  const billRef = useRef<HTMLDivElement>(null);
+  const handlePrint = () => printElement(billRef.current, { paper: 'A4', title: `Patti-${seller.code || seller.name}` });
   const contactLine = [invoicePhones(inv) ? `Phone: ${invoicePhones(inv)}` : '', invoiceStatutoryLine(inv), inv.showEmail ? inv.email : ''].filter(Boolean).join(' • ');
   const sellerTxs = transactions.filter(tx => tx.sellerId === seller.id);
 
@@ -44,7 +48,7 @@ export const FarmerPattiSlip: React.FC<FarmerPattiSlipProps> = ({
           </div>
           <div className="flex items-center gap-2">
             <button
-              onClick={() => window.print()}
+              onClick={handlePrint}
               className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-all shadow-sm cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
@@ -60,7 +64,7 @@ export const FarmerPattiSlip: React.FC<FarmerPattiSlipProps> = ({
         </div>
 
         {/* The Printable Patti */}
-        <div className="overflow-y-auto overflow-x-auto p-4 sm:p-8 bg-white font-mono text-slate-900 leading-tight print-chit-container space-y-4">
+        <div ref={billRef} className="overflow-y-auto overflow-x-auto p-4 sm:p-8 bg-white font-mono text-slate-900 leading-tight print-chit-container space-y-4">
           {/* Header */}
           <div className="text-center pb-3 border-b-2 border-slate-800 space-y-1">
             <h2 className="font-extrabold text-xl tracking-wider uppercase text-slate-900">
@@ -73,9 +77,11 @@ export const FarmerPattiSlip: React.FC<FarmerPattiSlipProps> = ({
             <p className="text-xs text-slate-600">
               {contactLine}
             </p>
-            <div className="inline-block px-4 py-1 bg-slate-100 rounded-sm text-xs font-bold tracking-widest mt-1">
-              ** FARMER SETTLEMENT PATTI / உழவர் விற்பனை பட்டி **
-            </div>
+            {inv.heading && (
+              <div className="inline-block px-4 py-1 bg-slate-100 rounded-sm text-xs font-bold tracking-widest mt-1">
+                {inv.heading}
+              </div>
+            )}
           </div>
 
           {/* Farmer & Bill Meta Details */}
@@ -177,6 +183,11 @@ export const FarmerPattiSlip: React.FC<FarmerPattiSlipProps> = ({
               <span>For {inv.title}</span>
             </div>
           </div>
+          )}
+          {(inv.footerNote || inv.footerNoteTamil) && (
+            <div className="text-center text-[10px] text-slate-500 pt-2 border-t border-dotted border-slate-300">
+              {inv.footerNote}{inv.footerNote && inv.footerNoteTamil ? ' / ' : ''}<span className="font-tamil">{inv.footerNoteTamil}</span>
+            </div>
           )}
         </div>
       </div>

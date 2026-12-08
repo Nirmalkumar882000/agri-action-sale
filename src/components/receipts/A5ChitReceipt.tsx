@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { AuctionTransaction, MandiProfile } from '../../types';
 import { Printer, X } from 'lucide-react';
+import { printElement } from '../../utils/printElement';
 import { getInvoiceSettings, invoicePhones, invoiceStatutoryLine } from '../../utils/invoiceSettings';
 
 interface A5ChitReceiptProps {
@@ -11,10 +12,10 @@ interface A5ChitReceiptProps {
 
 export const A5ChitReceipt: React.FC<A5ChitReceiptProps> = ({ transaction, profile, onClose }) => {
   const inv = getInvoiceSettings(profile);
+  // Only the bill itself is printed, on A5 paper.
+  const billRef = useRef<HTMLDivElement>(null);
+  const handlePrint = () => printElement(billRef.current, { paper: 'A5', title: `Chit-${transaction.billNumber}` });
   const contactLine = [invoicePhones(inv) ? `Phone: ${invoicePhones(inv)}` : '', invoiceStatutoryLine(inv), inv.showEmail ? inv.email : ''].filter(Boolean).join(' • ');
-  const handlePrint = () => {
-    window.print();
-  };
 
   const totalDeductions =
     transaction.coolieAmount +
@@ -53,7 +54,7 @@ export const A5ChitReceipt: React.FC<A5ChitReceiptProps> = ({ transaction, profi
         </div>
 
         {/* The Printable A5 Chit */}
-        <div className="p-6 bg-white font-mono text-slate-900 leading-tight print-chit-container">
+        <div ref={billRef} className="p-6 bg-white font-mono text-slate-900 leading-tight print-chit-container">
           {/* Header */}
           <div className="text-center pb-3 border-b-2 border-dashed border-slate-400 space-y-1">
             <h2 className="font-extrabold text-lg tracking-wider uppercase text-slate-900">

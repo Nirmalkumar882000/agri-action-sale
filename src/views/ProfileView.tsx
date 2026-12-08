@@ -1,7 +1,37 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { MandiProfile, InvoiceSettings } from '../types';
-import { getInvoiceSettings, invoicePhones, invoiceStatutoryLine } from '../utils/invoiceSettings';
+import { MandiProfile, InvoiceSettings, AuctionTransaction, BillDesignKey, Seller, CashAdvance, PayrollRecord } from '../types';
+import {
+  getInvoiceSettings,
+  getInheritedSettings,
+  normalizeProfileDesigns,
+  LINKED_INVOICE_FIELDS,
+  BILL_DESIGNS,
+  BILL_FIELDS,
+  BILL_HAS_SIGNATURES,
+  invoicePhones,
+  invoiceStatutoryLine,
+} from '../utils/invoiceSettings';
+import { KvsA5Receipt } from '../components/receipts/KvsA5Receipt';
+import { KvsBillBody } from '../components/receipts/KvsBillBody';
+import { PosThermalReceipt } from '../components/receipts/PosThermalReceipt';
+import { FarmerPattiSlip } from '../components/receipts/FarmerPattiSlip';
+import { AdvanceReceipt } from '../components/receipts/AdvanceReceipt';
+import { SalarySlipReceipt } from '../components/receipts/SalarySlipReceipt';
+
+type DesignTarget = 'common' | BillDesignKey;
+
+// Used for the bill preview when no auction bill exists yet.
+const SAMPLE_PREVIEW_TXN: AuctionTransaction = {
+  id: 'preview', billNumber: '101', chitNumber: 'PREVIEW-101', date: new Date().toLocaleDateString('en-GB'),
+  time: '10:30:00', lotId: '', sellerId: '', sellerName: 'R.M. Mani', sellerVillage: 'Paruthipadu',
+  buyerId: '', buyerName: 'Murugan', buyerTradeName: 'Sri Murugan Banana Traders', buyerPaddle: 'P-01',
+  productId: '', productName: 'Nadu Banana Bunch', productNameTamil: 'நாட்டு வாழைக்காய் - தார்', variety: 'NADU',
+  itemType: 'Bunch', unit: 'Bunch (தார்)', quantity: 10, ratePerUnit: 300, grossAmount: 3000,
+  coolieAmount: 16, rentAmount: 60, magimaiAmount: 1, commissionPercent: 10, commissionAmount: 300,
+  totalDeductions: 377, netFarmerPayable: 2623, buyerMarketFee: 30, buyerTotalBilled: 3030,
+  type: 'ManualFloor', gatePassIssued: true,
+};
 import {
   Store,
   Building2,
@@ -18,8 +48,6 @@ import {
   RotateCcw,
   Plus,
   Trash2,
-  ExternalLink,
-  Calculator,
   QrCode,
   CreditCard,
   Check,
@@ -32,22 +60,59 @@ interface ProfileViewProps {
 }
 
 export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
-  const { profile, updateProfile, activeBranch, setActiveBranch, language, t, tx, addNotification } = useApp();
+  const { profile, updateProfile, activeBranch, setActiveBranch, language, t, tx, addNotification, transactions, sellers, advances, payrolls, employees } = useApp();
 
-  const [formData, setFormData] = useState<MandiProfile>({ ...profile, invoice: getInvoiceSettings(profile) });
+  // invoice / billDesigns hold only custom overrides; everything else is inherited live.
+  const [formData, setFormData] = useState<MandiProfile>(() => normalizeProfileDesigns(profile));
   const [newBranchInput, setNewBranchInput] = useState('');
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [activeProfileTab, setActiveProfileTab] = useState<'identity' | 'licensing' | 'tariff' | 'sheds-bank' | 'invoice'>('identity');
 
-  // Invoice & Bill print settings (always fully resolved, falls back to business identity)
-  const inv = getInvoiceSettings(formData);
+  // ── Invoice & Bill design ──
+  // 'common' = All bills (inherits Business Identity); a bill key = that bill only (inherits All bills).
+  const [designTarget, setDesignTarget] = useState<DesignTarget>('common');
+  const bill = designTarget === 'common' ? undefined : designTarget;
+  const inv = getInvoiceSettings(formData, bill);
+  const inherited = getInheritedSettings(formData, bill);
+  const layerOverrides = (p: MandiProfile): Partial<InvoiceSettings> =>
+    (bill ? p.billDesigns?.[bill] : p.invoice) || {};
+  const writeLayer = (p: MandiProfile, overrides: Partial<InvoiceSettings>): MandiProfile =>
+    bill ? { ...p, billDesigns: { ...(p.billDesigns || {}), [bill]: overrides } } : { ...p, invoice: overrides };
+  const isLinked = (key: keyof InvoiceSettings) => !(key in layerOverrides(formData));
+  const showsField = (key: keyof InvoiceSettings) => !bill || BILL_FIELDS[bill].includes(key);
   const setInv = <K extends keyof InvoiceSettings>(key: K, value: InvoiceSettings[K]) =>
-    setFormData(prev => ({ ...prev, invoice: { ...getInvoiceSettings(prev), [key]: value } }));
-  const copyIdentityToInvoice = () =>
-    setFormData(prev => ({
-      ...prev,
-      invoice: getInvoiceSettings({ ...prev, invoice: { showAltPhone: inv.showAltPhone, showEmail: inv.showEmail, showGstin: inv.showGstin, showLicense: inv.showLicense, showSignatures: inv.showSignatures } }),
-    }));
+    setFormData(prev => {
+      const overrides: Partial<InvoiceSettings> = { ...layerOverrides(prev) };
+      // Same as the inherited value → drop the override so the field stays linked.
+      if (value === getInheritedSettings(prev, bill)[key]) delete overrides[key];
+      else overrides[key] = value;
+      return writeLayer(prev, overrides);
+    });
+  const relinkInv = (key: keyof InvoiceSettings) =>
+    setFormData(prev => {
+      const overrides = { ...layerOverrides(prev) };
+      delete overrides[key];
+      return writeLayer(prev, overrides);
+    });
+  const resetLayer = () =>
+    setFormData(prev => {
+      if (bill) return writeLayer(prev, {});
+      const overrides = { ...layerOverrides(prev) };
+      LINKED_INVOICE_FIELDS.forEach(k => delete overrides[k]);
+      return writeLayer(prev, overrides);
+    });
+  const customCount = Object.keys(layerOverrides(formData)).filter(k => bill || LINKED_INVOICE_FIELDS.includes(k as keyof InvoiceSettings)).length;
+  const billCustomCount = (key: BillDesignKey) => Object.keys(formData.billDesigns?.[key] || {}).length;
+
+  // Unsaved-change tracking and real-bill preview
+  const isDirty = JSON.stringify(normalizeProfileDesigns(formData)) !== JSON.stringify(normalizeProfileDesigns(profile));
+  const [previewFormat, setPreviewFormat] = useState<BillDesignKey | null>(null);
+  const previewTxn: AuctionTransaction = transactions[0] || SAMPLE_PREVIEW_TXN;
+  const previewSeller: Seller | undefined = sellers.find(s => s.id === previewTxn.sellerId) || sellers[0];
+  const previewAdvance: CashAdvance | undefined = advances[0];
+  const previewPayroll: PayrollRecord | undefined = payrolls[0];
+  const canOpenFull = (key: BillDesignKey) =>
+    key === 'a5' || key === 'pos' || (key === 'patti' && !!previewSeller) || (key === 'advance' && !!previewAdvance) || (key === 'salary' && !!previewPayroll);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   // Bank & UPI Settlement settings (stored in Mandi profile or local extension)
@@ -56,9 +121,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
   const [ifscCode, setIfscCode] = useState('HDFC0001234');
   const [upiId, setUpiId] = useState('kvstraders@hdfcbank');
 
-  // Interactive Live Calculation Test
-  const [testQuantity, setTestQuantity] = useState<number>(200);
-  const [testRate, setTestRate] = useState<number>(320);
 
   const handleCopy = (text: string, key: string) => {
     navigator.clipboard.writeText(text);
@@ -98,7 +160,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    updateProfile(formData);
+    const cleaned = normalizeProfileDesigns(formData);
+    setFormData(cleaned);
+    updateProfile(cleaned);
     setSaveSuccess(true);
     setTimeout(() => setSaveSuccess(false), 4000);
   };
@@ -146,17 +210,32 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
     }
   };
 
+  // "Linked / Custom" tag next to each field. Linked = inherited from the layer below.
+  const linkBadge = (key: keyof InvoiceSettings) => {
+    if (!bill && !LINKED_INVOICE_FIELDS.includes(key)) return null;
+    const source = bill ? tx('All bills', 'அனைத்து பில்கள்') : tx('Business Identity', 'வர்த்தக அடையாளம்');
+    return isLinked(key) ? (
+      <span
+        className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-1.5 py-0.5 rounded-md whitespace-nowrap"
+        title={tx(`Follows ${source} automatically`, `${source} தானாகப் பின்பற்றும்`)}
+      >
+        {bill ? tx('From All bills', 'பொது') : tx('Linked', 'இணைப்பு')}
+      </span>
+    ) : (
+      <button
+        type="button"
+        onClick={() => relinkInv(key)}
+        className="text-[10px] font-bold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/60 px-1.5 py-0.5 rounded-md hover:underline cursor-pointer whitespace-nowrap"
+        title={tx(`Custom value. Click to use "${String(inherited[key])}" from ${source}`, `தனிப்பயன். ${source} மதிப்பைப் பயன்படுத்த அழுத்தவும்`)}
+      >
+        {bill ? tx('This bill only · Reset', 'இந்த பில் மட்டும் · மீட்டமை') : tx('Custom · Reset', 'தனிப்பயன் · மீட்டமை')}
+      </button>
+    );
+  };
+
   const inputCls =
     'w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-emerald-500 focus:outline-hidden';
 
-  // Tariff calculation preview
-  const testGross = testQuantity * testRate;
-  const testCommission = (testGross * (formData.defaultCommissionPercent || 0)) / 100;
-  const testCoolie = testQuantity * (formData.defaultCooliePerUnit || 0);
-  const testRent = testQuantity * (formData.defaultRentPerUnit || 0);
-  const testMagimai = testQuantity * (formData.defaultMagimaiPerUnit || 0);
-  const testTotalDeductions = testCommission + testCoolie + testRent + testMagimai;
-  const testNetFarmerPayout = testGross - testTotalDeductions;
 
   return (
     <div className="space-y-6 pb-12 animate-in fade-in duration-200">
@@ -313,7 +392,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Main Form: 8 Columns */}
-        <div className="lg:col-span-8 space-y-6">
+        <div className={`${activeProfileTab === 'invoice' ? 'lg:col-span-8' : 'lg:col-span-12'} space-y-6`}>
           {/* Card 1: Shop & Firm Identity */}
           {activeProfileTab === 'identity' && (
           <div className="bg-white dark:bg-slate-900 p-5 sm:p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
@@ -769,7 +848,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
           </>
           )}
 
-          {/* Card: Invoice & Bill print settings (used by POS, A5, A4, Patti, vouchers, reports) */}
+          {/* Card: Invoice & Bill design – "All bills" or one bill at a time */}
           {activeProfileTab === 'invoice' && (
           <div className="bg-white dark:bg-slate-900 p-5 sm:p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
@@ -780,413 +859,519 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
                     {tx('Invoice & Bill Print Settings', 'பில் & விலைப்பட்டியல் அச்சு அமைப்புகள்')}
                   </h2>
                   <p className="text-[11px] text-slate-400">
-                    {tx('Shown on POS slips, A5 sheets, A4 invoices, farmer patti, vouchers and report PDFs.', 'POS சீட்டு, A5 தாள், A4 விலைப்பட்டியல், விவசாயி பட்டி, ரசீதுகள் மற்றும் அறிக்கைகளில் காட்டப்படும்.')}
+                    {tx('Design all bills together, or pick one bill to give it its own look.', 'அனைத்து பில்களையும் ஒன்றாக அல்லது ஒவ்வொரு பில்லையும் தனியாக வடிவமைக்கவும்.')}
                   </p>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={copyIdentityToInvoice}
-                className="px-3 py-1.5 rounded-xl text-[11px] font-bold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-              >
-                {tx('Copy from Business Identity', 'வர்த்தக அடையாளத்திலிருந்து நகலெடு')}
-              </button>
+              {isDirty ? (
+                <button
+                  type="button"
+                  onClick={handleSubmit}
+                  className="px-3 py-1.5 rounded-xl text-[11px] font-black bg-emerald-700 hover:bg-emerald-600 text-white flex items-center gap-1 cursor-pointer"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  {tx('Save & apply', 'சேமித்து பயன்படுத்து')}
+                </button>
+              ) : (
+                <span className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
+                  <Check className="w-3.5 h-3.5" />
+                  {tx('Saved & applied', 'சேமிக்கப்பட்டது')}
+                </span>
+              )}
+            </div>
+
+            {/* Bill design selector */}
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 text-xs">
+              <div className="sm:col-span-7">
+                <label htmlFor="bill-design-select" className="block font-black text-slate-800 dark:text-slate-200 mb-1">
+                  {tx('Bill to design', 'வடிவமைக்கும் பில்')}
+                </label>
+                <select
+                  id="bill-design-select"
+                  value={designTarget}
+                  onChange={e => setDesignTarget(e.target.value as DesignTarget)}
+                  className={`${inputCls} font-bold cursor-pointer`}
+                >
+                  <option value="common">{tx('All bills (common design)', 'அனைத்து பில்கள் (பொது வடிவம்)')}</option>
+                  {BILL_DESIGNS.map(d => (
+                    <option key={d.key} value={d.key}>
+                      {tx(d.labelEn, d.labelTa)}
+                      {billCustomCount(d.key) ? tx(` • ${billCustomCount(d.key)} custom`, ` • ${billCustomCount(d.key)} தனிப்பயன்`) : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="sm:col-span-5 text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                {bill
+                  ? (() => {
+                      const d = BILL_DESIGNS.find(x => x.key === bill)!;
+                      return tx(`${d.hintEn}. Unchanged fields come from "All bills".`, `${d.hintTa}. மாற்றாத புலங்கள் "அனைத்து பில்கள்" இலிருந்து வரும்.`);
+                    })()
+                  : tx('Shared by every bill. Unchanged fields follow Business Identity.', 'அனைத்து பில்களுக்கும் பொது. மாற்றாத புலங்கள் வர்த்தக அடையாளத்தைப் பின்பற்றும்.')}
+              </div>
+              {customCount > 0 && (
+                <div className="sm:col-span-12">
+                  <button
+                    type="button"
+                    onClick={resetLayer}
+                    className="px-3 py-1.5 rounded-lg text-[11px] font-bold border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 cursor-pointer"
+                  >
+                    {bill
+                      ? tx(`Reset this bill to All bills (${customCount} custom)`, `இந்த பில்லை பொது வடிவத்திற்கு மீட்டமை (${customCount})`)
+                      : tx(`Reset ${customCount} custom field(s) to Business Identity`, `${customCount} தனிப்பயன் புலங்களை மீட்டமை`)}
+                  </button>
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-              <div className="sm:col-span-2 pt-2 text-[11px] font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-400">{tx('Header / Title', 'தலைப்பு')}</div>
+              {(showsField('logoText') || showsField('city') || showsField('title') || showsField('titleTamil') || showsField('description') || showsField('descriptionTamil') || showsField('address') || showsField('addressTamil')) && (<div className="sm:col-span-2 pt-2 text-[11px] font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-400">{tx("Header / Title", "தலைப்பு")}</div>)}
+                {showsField('logoText') && (
                 <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">{tx('Logo Badge Text (A5 box)', 'லோகோ எழுத்து (A5 பெட்டி)')}</label>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="font-bold text-slate-700 dark:text-slate-300">{tx("Logo Badge Text (A5 box)", "லோகோ எழுத்து (A5 பெட்டி)")}</label>
+                    {linkBadge('logoText')}
+                  </div>
                   <input
                     type="text"
                     value={inv.logoText}
                     onChange={e => setInv('logoText', e.target.value)}
                     className={`${inputCls} font-black tracking-widest uppercase`}
-                    placeholder="KVS"
+                    placeholder={inherited.logoText || "KVS"}
                   />
                 </div>
+                )}
+                {showsField('city') && (
                 <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">{tx('Town / City (report header)', 'ஊர் (அறிக்கை தலைப்பு)')}</label>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="font-bold text-slate-700 dark:text-slate-300">{tx("Town / City (report header)", "ஊர் (அறிக்கை தலைப்பு)")}</label>
+                    {linkBadge('city')}
+                  </div>
                   <input
                     type="text"
                     value={inv.city}
                     onChange={e => setInv('city', e.target.value)}
                     className={`${inputCls}`}
-                    placeholder="Tirunelveli"
+                    placeholder={inherited.city || "Tirunelveli"}
                   />
                 </div>
+                )}
+                {showsField('title') && (
                 <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">{tx('Bill Title (English)', 'பில் தலைப்பு (ஆங்கிலம்)')}</label>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="font-bold text-slate-700 dark:text-slate-300">{tx("Bill Title (English)", "பில் தலைப்பு (ஆங்கிலம்)")}</label>
+                    {linkBadge('title')}
+                  </div>
                   <input
                     type="text"
                     value={inv.title}
                     onChange={e => setInv('title', e.target.value)}
                     className={`${inputCls} font-bold`}
-                    placeholder="KVS TRADERS"
+                    placeholder={inherited.title || "KVS TRADERS"}
                   />
                 </div>
+                )}
+                {showsField('titleTamil') && (
                 <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">{tx('Bill Title (Tamil)', 'பில் தலைப்பு (தமிழ்)')}</label>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="font-bold text-slate-700 dark:text-slate-300">{tx("Bill Title (Tamil)", "பில் தலைப்பு (தமிழ்)")}</label>
+                    {linkBadge('titleTamil')}
+                  </div>
                   <input
                     type="text"
                     value={inv.titleTamil}
                     onChange={e => setInv('titleTamil', e.target.value)}
                     className={`${inputCls} font-bold font-tamil`}
-                    placeholder="கேவிஎஸ் டிரேடர்ஸ்"
+                    placeholder={inherited.titleTamil || ""}
                   />
                 </div>
+                )}
+                {showsField('description') && (
                 <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">{tx('Description (English)', 'விவரம் (ஆங்கிலம்)')}</label>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="font-bold text-slate-700 dark:text-slate-300">{tx("Description (English)", "விவரம் (ஆங்கிலம்)")}</label>
+                    {linkBadge('description')}
+                  </div>
                   <input
                     type="text"
                     value={inv.description}
                     onChange={e => setInv('description', e.target.value)}
                     className={`${inputCls}`}
-                    placeholder="Banana & Leaf Commission Trade"
+                    placeholder={inherited.description || ""}
                   />
                 </div>
+                )}
+                {showsField('descriptionTamil') && (
                 <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">{tx('Description (Tamil)', 'விவரம் (தமிழ்)')}</label>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="font-bold text-slate-700 dark:text-slate-300">{tx("Description (Tamil)", "விவரம் (தமிழ்)")}</label>
+                    {linkBadge('descriptionTamil')}
+                  </div>
                   <input
                     type="text"
                     value={inv.descriptionTamil}
                     onChange={e => setInv('descriptionTamil', e.target.value)}
                     className={`${inputCls} font-tamil`}
-                    placeholder="வாழைக்காய், இலை கமிஷன் வியாபாரம்"
+                    placeholder={inherited.descriptionTamil || ""}
                   />
                 </div>
+                )}
+                {showsField('address') && (
                 <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">{tx('Address Line (English)', 'முகவரி (ஆங்கிலம்)')}</label>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="font-bold text-slate-700 dark:text-slate-300">{tx("Address Line (English)", "முகவரி (ஆங்கிலம்)")}</label>
+                    {linkBadge('address')}
+                  </div>
                   <input
                     type="text"
                     value={inv.address}
                     onChange={e => setInv('address', e.target.value)}
                     className={`${inputCls}`}
-                    placeholder="Nayinarkulam Market, Tirunelveli"
+                    placeholder={inherited.address || ""}
                   />
                 </div>
+                )}
+                {showsField('addressTamil') && (
                 <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">{tx('Address Line (Tamil)', 'முகவரி (தமிழ்)')}</label>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="font-bold text-slate-700 dark:text-slate-300">{tx("Address Line (Tamil)", "முகவரி (தமிழ்)")}</label>
+                    {linkBadge('addressTamil')}
+                  </div>
                   <input
                     type="text"
                     value={inv.addressTamil}
                     onChange={e => setInv('addressTamil', e.target.value)}
                     className={`${inputCls} font-tamil`}
-                    placeholder="நயினார்குளம் மார்க்கெட், திருநெல்வேலி"
+                    placeholder={inherited.addressTamil || ""}
                   />
                 </div>
-              <div className="sm:col-span-2 pt-2 text-[11px] font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-400">{tx('Contact & Statutory', 'தொடர்பு & சட்ட விவரம்')}</div>
+                )}
+              {(showsField('phone') || showsField('altPhone') || showsField('email') || showsField('gstin') || showsField('licenseNo')) && (<div className="sm:col-span-2 pt-2 text-[11px] font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-400">{tx("Contact & Statutory", "தொடர்பு & சட்ட விவரம்")}</div>)}
+                {showsField('phone') && (
                 <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">{tx('Phone Number', 'தொலைபேசி எண்')}</label>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="font-bold text-slate-700 dark:text-slate-300">{tx("Phone Number", "தொலைபேசி எண்")}</label>
+                    {linkBadge('phone')}
+                  </div>
                   <input
                     type="text"
                     value={inv.phone}
                     onChange={e => setInv('phone', e.target.value)}
                     className={`${inputCls} font-mono`}
-                    placeholder="0462-2332710"
+                    placeholder={inherited.phone || ""}
                   />
                 </div>
+                )}
+                {showsField('altPhone') && (
                 <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">{tx('Alternate Phone', 'மாற்று எண்')}</label>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="font-bold text-slate-700 dark:text-slate-300">{tx("Alternate Phone", "மாற்று எண்")}</label>
+                    {linkBadge('altPhone')}
+                  </div>
                   <input
                     type="text"
                     value={inv.altPhone}
                     onChange={e => setInv('altPhone', e.target.value)}
                     className={`${inputCls} font-mono`}
-                    placeholder="94431 82910"
+                    placeholder={inherited.altPhone || ""}
                   />
                 </div>
+                )}
+                {showsField('email') && (
                 <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">{tx('Email', 'மின்னஞ்சல்')}</label>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="font-bold text-slate-700 dark:text-slate-300">{tx("Email", "மின்னஞ்சல்")}</label>
+                    {linkBadge('email')}
+                  </div>
                   <input
                     type="text"
                     value={inv.email}
                     onChange={e => setInv('email', e.target.value)}
                     className={`${inputCls}`}
-                    placeholder="kvs@example.com"
+                    placeholder={inherited.email || ""}
                   />
                 </div>
+                )}
+                {showsField('gstin') && (
                 <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">{tx('GSTIN', 'ஜிஎஸ்டி எண்')}</label>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="font-bold text-slate-700 dark:text-slate-300">{tx("GSTIN", "ஜிஎஸ்டி எண்")}</label>
+                    {linkBadge('gstin')}
+                  </div>
                   <input
                     type="text"
                     value={inv.gstin}
                     onChange={e => setInv('gstin', e.target.value)}
                     className={`${inputCls} font-mono uppercase`}
-                    placeholder="33AAACK8921K1ZM"
+                    placeholder={inherited.gstin || ""}
                   />
                 </div>
+                )}
+                {showsField('licenseNo') && (
                 <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">{tx('Mandi License No.', 'மண்டி உரிம எண்')}</label>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="font-bold text-slate-700 dark:text-slate-300">{tx("Mandi License No.", "மண்டி உரிம எண்")}</label>
+                    {linkBadge('licenseNo')}
+                  </div>
                   <input
                     type="text"
                     value={inv.licenseNo}
                     onChange={e => setInv('licenseNo', e.target.value)}
                     className={`${inputCls} font-mono`}
-                    placeholder="TNV-MND-BNN-2024-54"
+                    placeholder={inherited.licenseNo || ""}
                   />
                 </div>
-              <div className="sm:col-span-2 grid grid-cols-2 md:grid-cols-4 gap-2">
-                <label className="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800">
-                  <input type="checkbox" checked={inv.showAltPhone} onChange={e => setInv('showAltPhone', e.target.checked)} className="w-4 h-4 accent-emerald-600" />
-                  <span className="font-bold text-slate-700 dark:text-slate-300">{tx('Show Alt. Phone', 'மாற்று எண் காட்டு')}</span>
-                </label>
-                <label className="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800">
-                  <input type="checkbox" checked={inv.showEmail} onChange={e => setInv('showEmail', e.target.checked)} className="w-4 h-4 accent-emerald-600" />
-                  <span className="font-bold text-slate-700 dark:text-slate-300">{tx('Show Email', 'மின்னஞ்சல் காட்டு')}</span>
-                </label>
-                <label className="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800">
-                  <input type="checkbox" checked={inv.showGstin} onChange={e => setInv('showGstin', e.target.checked)} className="w-4 h-4 accent-emerald-600" />
-                  <span className="font-bold text-slate-700 dark:text-slate-300">{tx('Show GSTIN', 'GSTIN காட்டு')}</span>
-                </label>
-                <label className="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800">
-                  <input type="checkbox" checked={inv.showLicense} onChange={e => setInv('showLicense', e.target.checked)} className="w-4 h-4 accent-emerald-600" />
-                  <span className="font-bold text-slate-700 dark:text-slate-300">{tx('Show License', 'உரிமம் காட்டு')}</span>
-                </label>
-              </div>
-              <div className="sm:col-span-2 pt-2 text-[11px] font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-400">{tx('Bill Text & Footer', 'பில் வாசகம் & அடிக்குறிப்பு')}</div>
-                <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">{tx('POS Slip Heading', 'POS சீட்டு தலைப்பு')}</label>
+                )}
+              {(showsField('altPhone') || showsField('email') || showsField('gstin') || showsField('licenseNo')) && (
+                <div className="sm:col-span-2 grid grid-cols-2 md:grid-cols-4 gap-2">
+                  <label className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800">
+                    <span className="flex items-center gap-2">
+                      <input type="checkbox" checked={inv.showAltPhone} onChange={e => setInv('showAltPhone', e.target.checked)} className="w-4 h-4 accent-emerald-600" />
+                      <span className="font-bold text-slate-700 dark:text-slate-300">{tx("Show Alt. Phone", "மாற்று எண் காட்டு")}</span>
+                    </span>
+                    {bill && !isLinked('showAltPhone') && (
+                      <button type="button" onClick={e => { e.preventDefault(); relinkInv('showAltPhone'); }} className="text-[10px] font-bold text-amber-700 hover:underline cursor-pointer">
+                        {tx('Reset', 'மீட்டமை')}
+                      </button>
+                    )}
+                  </label>
+                  <label className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800">
+                    <span className="flex items-center gap-2">
+                      <input type="checkbox" checked={inv.showEmail} onChange={e => setInv('showEmail', e.target.checked)} className="w-4 h-4 accent-emerald-600" />
+                      <span className="font-bold text-slate-700 dark:text-slate-300">{tx("Show Email", "மின்னஞ்சல் காட்டு")}</span>
+                    </span>
+                    {bill && !isLinked('showEmail') && (
+                      <button type="button" onClick={e => { e.preventDefault(); relinkInv('showEmail'); }} className="text-[10px] font-bold text-amber-700 hover:underline cursor-pointer">
+                        {tx('Reset', 'மீட்டமை')}
+                      </button>
+                    )}
+                  </label>
+                  <label className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800">
+                    <span className="flex items-center gap-2">
+                      <input type="checkbox" checked={inv.showGstin} onChange={e => setInv('showGstin', e.target.checked)} className="w-4 h-4 accent-emerald-600" />
+                      <span className="font-bold text-slate-700 dark:text-slate-300">{tx("Show GSTIN", "GSTIN காட்டு")}</span>
+                    </span>
+                    {bill && !isLinked('showGstin') && (
+                      <button type="button" onClick={e => { e.preventDefault(); relinkInv('showGstin'); }} className="text-[10px] font-bold text-amber-700 hover:underline cursor-pointer">
+                        {tx('Reset', 'மீட்டமை')}
+                      </button>
+                    )}
+                  </label>
+                  <label className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800">
+                    <span className="flex items-center gap-2">
+                      <input type="checkbox" checked={inv.showLicense} onChange={e => setInv('showLicense', e.target.checked)} className="w-4 h-4 accent-emerald-600" />
+                      <span className="font-bold text-slate-700 dark:text-slate-300">{tx("Show License", "உரிமம் காட்டு")}</span>
+                    </span>
+                    {bill && !isLinked('showLicense') && (
+                      <button type="button" onClick={e => { e.preventDefault(); relinkInv('showLicense'); }} className="text-[10px] font-bold text-amber-700 hover:underline cursor-pointer">
+                        {tx('Reset', 'மீட்டமை')}
+                      </button>
+                    )}
+                  </label>
+                </div>
+              )}
+              {((showsField('heading') || showsField('footerNote') || showsField('footerNoteTamil')) || !bill || BILL_HAS_SIGNATURES[bill]) && (<div className="sm:col-span-2 pt-2 text-[11px] font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-400">{tx("Bill Heading & Footer", "பில் தலைப்பு வரி & அடிக்குறிப்பு")}</div>)}
+              {!bill && (
+                <p className="sm:col-span-2 -mt-2 text-[11px] text-slate-400">
+                  {tx('Bill headings (e.g. "** POS SALE SLIP **") are set per bill – choose a bill in the dropdown above.', 'பில் தலைப்பு வரிகள் ஒவ்வொரு பில்லுக்கும் தனி – மேலே உள்ள பட்டியலில் பில்லைத் தேர்வு செய்யவும்.')}
+                </p>
+              )}
+              {bill && showsField('heading') && (
+                <div className="sm:col-span-2">
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="font-bold text-slate-700 dark:text-slate-300">{tx('Bill Heading', 'பில் தலைப்பு வரி')}</label>
+                    {linkBadge('heading')}
+                  </div>
                   <input
                     type="text"
-                    value={inv.posSlipHeading}
-                    onChange={e => setInv('posSlipHeading', e.target.value)}
-                    className={`${inputCls}`}
-                    placeholder="** POS SALE SLIP / மண்டி சீட்டு **"
+                    value={inv.heading}
+                    onChange={e => setInv('heading', e.target.value)}
+                    className={inputCls}
+                    placeholder={inherited.heading || tx('No heading', 'தலைப்பு இல்லை')}
                   />
                 </div>
+              )}
+                {showsField('footerNote') && (
                 <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">{tx('A4 Invoice Heading', 'A4 விலைப்பட்டியல் தலைப்பு')}</label>
-                  <input
-                    type="text"
-                    value={inv.a4InvoiceHeading}
-                    onChange={e => setInv('a4InvoiceHeading', e.target.value)}
-                    className={`${inputCls}`}
-                    placeholder="Tax Invoice / Chit"
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">{tx('Footer Note (English)', 'அடிக்குறிப்பு (ஆங்கிலம்)')}</label>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="font-bold text-slate-700 dark:text-slate-300">{tx("Footer Note (English)", "அடிக்குறிப்பு (ஆங்கிலம்)")}</label>
+                    {linkBadge('footerNote')}
+                  </div>
                   <input
                     type="text"
                     value={inv.footerNote}
                     onChange={e => setInv('footerNote', e.target.value)}
                     className={`${inputCls}`}
-                    placeholder="Thank You! Visit Again."
+                    placeholder={inherited.footerNote || ""}
                   />
                 </div>
+                )}
+                {showsField('footerNoteTamil') && (
                 <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">{tx('Footer Note (Tamil)', 'அடிக்குறிப்பு (தமிழ்)')}</label>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="font-bold text-slate-700 dark:text-slate-300">{tx("Footer Note (Tamil)", "அடிக்குறிப்பு (தமிழ்)")}</label>
+                    {linkBadge('footerNoteTamil')}
+                  </div>
                   <input
                     type="text"
                     value={inv.footerNoteTamil}
                     onChange={e => setInv('footerNoteTamil', e.target.value)}
                     className={`${inputCls} font-tamil`}
-                    placeholder="நன்றி! மீண்டும் வருக."
+                    placeholder={inherited.footerNoteTamil || ""}
                   />
                 </div>
-              <div className="sm:col-span-2">
-                <label className="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800">
-                  <input type="checkbox" checked={inv.showSignatures} onChange={e => setInv('showSignatures', e.target.checked)} className="w-4 h-4 accent-emerald-600" />
-                  <span className="font-bold text-slate-700 dark:text-slate-300">{tx('Show signature lines (Buyer Sign / For firm) on sale bills', 'விற்பனை பில்களில் கையொப்ப வரிகளைக் காட்டு')}</span>
-                </label>
-              </div>
+                )}
+              {(!bill || BILL_HAS_SIGNATURES[bill]) && (
+                <div className="sm:col-span-2">
+                  <label className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800">
+                    <span className="flex items-center gap-2">
+                      <input type="checkbox" checked={inv.showSignatures} onChange={e => setInv('showSignatures', e.target.checked)} className="w-4 h-4 accent-emerald-600" />
+                      <span className="font-bold text-slate-700 dark:text-slate-300">{tx("Show signature lines", "கையொப்ப வரிகளைக் காட்டு")}</span>
+                    </span>
+                    {bill && !isLinked('showSignatures') && (
+                      <button type="button" onClick={e => { e.preventDefault(); relinkInv('showSignatures'); }} className="text-[10px] font-bold text-amber-700 hover:underline cursor-pointer">
+                        {tx('Reset', 'மீட்டமை')}
+                      </button>
+                    )}
+                  </label>
+                </div>
+              )}
               <p className="sm:col-span-2 text-[11px] text-slate-400">
-                {tx('Leave a field empty to hide that line on the bill. Click "Save Changes" at the top to apply.', 'பில்லில் ஒரு வரியை மறைக்க அந்த புலத்தை காலியாக விடவும். பயன்படுத்த மேலே உள்ள "சேமிக்கவும்" அழுத்தவும்.')}
+                {bill
+                  ? tx('Green fields come from "All bills". Typing a value makes it apply to this bill only. Leave a field empty to hide that line.', 'பச்சை புலங்கள் "அனைத்து பில்கள்" இலிருந்து வருகின்றன. மதிப்பை உள்ளிட்டால் இந்த பில்லுக்கு மட்டும். வரியை மறைக்க காலியாக விடவும்.')
+                  : tx('"Linked" fields follow Business Identity automatically. Typing a different value makes it Custom. Leave a field empty to hide that line.', '"இணைப்பு" புலங்கள் வர்த்தக அடையாளத்தை தானாகப் பின்பற்றும். வேறு மதிப்பை உள்ளிட்டால் தனிப்பயன் ஆகும். வரியை மறைக்க காலியாக விடவும்.')}
               </p>
             </div>
           </div>
           )}
         </div>
 
-        {/* Right Sidebar: 4 Columns (Live Simulator & Print Links) */}
+        {/* Right Sidebar: live bill preview (Invoice & Bill Settings tab only) */}
+        {activeProfileTab === 'invoice' && (
         <div className="lg:col-span-4 space-y-6">
-          {activeProfileTab === 'invoice' && (
-            <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
-              <div className="text-xs font-black text-slate-900 dark:text-white">{tx('Live Bill Preview', 'பில் நேரடி முன்னோட்டம்')}</div>
-
-              {/* A5 sheet header */}
-              <div>
-                <div className="text-[10px] font-bold uppercase text-slate-400 mb-1">A5 {tx('Sheet', 'தாள்')}</div>
-                <div className="bg-white text-black border border-black p-3 font-mono space-y-1">
-                  {invoicePhones(inv) && <div className="text-right text-[10px] font-bold">Ph: {invoicePhones(inv)}</div>}
-                  {inv.logoText && (
-                    <div className="text-center">
-                      <span className="inline-block border-2 border-black shadow-[3px_3px_0px_#000] px-4 py-0.5 text-lg font-black tracking-widest">{inv.logoText}</span>
+          {activeProfileTab === 'invoice' && (() => {
+            const shown: BillDesignKey[] = bill ? [bill] : ['a5', 'pos', 'a4'];
+            const renderMini = (key: BillDesignKey) => {
+              const p = getInvoiceSettings(formData, key);
+              switch (key) {
+                // A5 and POS use the real KVS bill layout, so the preview is exact.
+                case 'a5':
+                case 'pos':
+                  return (
+                    <div className={`bg-white border border-slate-300 mx-auto ${key === 'pos' ? 'max-w-[260px] p-3' : 'p-4'}`}>
+                      <KvsBillBody lines={[previewTxn]} inv={p} size={key === 'pos' ? 'pos' : 'a5'} />
                     </div>
-                  )}
-                  {(inv.descriptionTamil || inv.description) && <div className="text-center font-tamil text-[11px] font-extrabold">{inv.descriptionTamil || inv.description}</div>}
-                  {(inv.addressTamil || inv.address) && <div className="text-center font-tamil text-[10px] font-bold text-slate-700">{inv.addressTamil || inv.address}</div>}
-                  {(invoiceStatutoryLine(inv) || (inv.showEmail && inv.email)) && (
-                    <div className="text-center text-[9px] text-slate-600">{[invoiceStatutoryLine(inv), inv.showEmail ? inv.email : ''].filter(Boolean).join(' • ')}</div>
-                  )}
-                  <div className="text-center text-[9px] text-slate-400">· · · {tx('bill details', 'பில் விவரங்கள்')} · · ·</div>
-                  {inv.showSignatures && (
-                    <div className="flex justify-between text-[9px] pt-2"><span>Buyer Sign</span><span>For {inv.title}</span></div>
-                  )}
-                  {(inv.footerNoteTamil || inv.footerNote) && <div className="text-center text-[9px] font-tamil text-slate-600">{inv.footerNoteTamil || inv.footerNote}</div>}
-                </div>
-              </div>
-
-              {/* POS slip header */}
-              <div>
-                <div className="text-[10px] font-bold uppercase text-slate-400 mb-1">POS (80mm)</div>
-                <div className="bg-white text-black border border-dashed border-slate-400 p-3 font-mono text-center space-y-0.5 max-w-[260px] mx-auto">
-                  <div className="font-black text-sm uppercase tracking-wider">{inv.title}</div>
-                  {(inv.descriptionTamil || inv.description) && <div className="text-[10px] font-tamil font-bold">{inv.descriptionTamil || inv.description}</div>}
-                  {(inv.addressTamil || inv.address) && <div className="text-[9px] font-tamil">{inv.addressTamil || inv.address}</div>}
-                  {invoicePhones(inv) && <div className="text-[9px]">Ph: {invoicePhones(inv)}</div>}
-                  {invoiceStatutoryLine(inv) && <div className="text-[8px]">{invoiceStatutoryLine(inv)}</div>}
-                  {inv.posSlipHeading && <div className="text-[8px] uppercase tracking-widest text-slate-500 pt-0.5">{inv.posSlipHeading}</div>}
-                  <div className="text-[9px] text-slate-400 py-1">· · ·</div>
-                  {(inv.footerNote || inv.footerNoteTamil) && (
-                    <div className="text-[8px] text-slate-500">{inv.footerNote}{inv.footerNote && inv.footerNoteTamil ? ' / ' : ''}<span className="font-tamil">{inv.footerNoteTamil}</span></div>
-                  )}
-                </div>
-              </div>
-
-              {/* A4 invoice header */}
-              <div>
-                <div className="text-[10px] font-bold uppercase text-slate-400 mb-1">A4 {tx('Invoice', 'விலைப்பட்டியல்')}</div>
-                <div className="bg-white text-slate-900 border border-slate-300 p-3 font-sans flex justify-between gap-2 border-b-2 border-b-emerald-800">
+                  );
+                case 'a4': return (<div className="bg-white text-slate-900 border border-slate-300 p-3 font-sans flex justify-between gap-2 border-b-2 border-b-emerald-800">
                   <div className="min-w-0">
-                    <div className="font-black text-emerald-800 uppercase text-sm truncate">{inv.title}</div>
-                    {inv.description && <div className="text-[9px] text-slate-600">{inv.description}</div>}
-                    <div className="text-[9px] text-slate-500">{[inv.address, invoicePhones(inv) ? `Ph: ${invoicePhones(inv)}` : ''].filter(Boolean).join(' • ')}</div>
+                    <div className="font-black text-emerald-800 uppercase text-sm truncate">{p.title}</div>
+                    {p.description && <div className="text-[9px] text-slate-600">{p.description}</div>}
+                    <div className="text-[9px] text-slate-500">{[p.address, invoicePhones(p) ? `Ph: ${invoicePhones(p)}` : ''].filter(Boolean).join(' • ')}</div>
+                    {(invoiceStatutoryLine(p) || (p.showEmail && p.email)) && (
+                      <div className="text-[9px] text-slate-500">{[invoiceStatutoryLine(p), p.showEmail ? p.email : ''].filter(Boolean).join(' • ')}</div>
+                    )}
                   </div>
-                  {inv.a4InvoiceHeading && (
-                    <span className="self-start shrink-0 px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[9px] uppercase">{inv.a4InvoiceHeading}</span>
+                  {p.heading && <span className="self-start shrink-0 px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[9px] uppercase">{p.heading}</span>}
+                </div>);
+                case 'report': return (<div className="bg-white text-black border border-black p-3 font-sans flex items-center justify-between gap-2">
+                  <div className="text-[9px] font-bold uppercase tracking-wider">{p.city}</div>
+                  <div className="text-sm font-bold text-center">{p.title}</div>
+                  <div className="text-[9px] font-bold uppercase text-right">{tx('SELLER REPORT', 'விவசாயி அறிக்கை')}</div>
+                </div>);
+                default: return (<div className="bg-white text-slate-900 border border-slate-300 p-3 font-mono text-center space-y-0.5">
+                  <div className="font-extrabold text-sm uppercase tracking-wider">{p.title}</div>
+                  {p.titleTamil && <div className="text-[10px] font-tamil font-semibold text-slate-700">{p.titleTamil}</div>}
+                  {p.address && <div className="text-[9px] text-slate-600">{p.address}</div>}
+                  {[invoicePhones(p) ? `Phone: ${invoicePhones(p)}` : '', invoiceStatutoryLine(p), p.showEmail ? p.email : ''].filter(Boolean).length > 0 && (
+                    <div className="text-[9px] text-slate-600">{[invoicePhones(p) ? `Phone: ${invoicePhones(p)}` : '', invoiceStatutoryLine(p), p.showEmail ? p.email : ''].filter(Boolean).join(' • ')}</div>
                   )}
-                </div>
+                  {p.heading && <div className="inline-block bg-slate-100 px-2 text-[9px] font-bold tracking-widest">{p.heading}</div>}
+                  <div className="text-[9px] text-slate-400 py-1">· · · {tx('details', 'விவரங்கள்')} · · ·</div>
+                  {p.showSignatures && <div className="flex justify-between text-[8px] font-sans"><span>{tx('Sign', 'கையொப்பம்')}</span><span>For {p.title}</span></div>}
+                  {(p.footerNote || p.footerNoteTamil) && (
+                    <div className="text-[8px] text-slate-500">{p.footerNote}{p.footerNote && p.footerNoteTamil ? ' / ' : ''}<span className="font-tamil">{p.footerNoteTamil}</span></div>
+                  )}
+                </div>);
+              }
+            };
+            return (
+            <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-xs font-black text-slate-900 dark:text-white">{tx('Live Bill Preview', 'பில் நேரடி முன்னோட்டம்')}</div>
+                {isDirty && (
+                  <span className="text-[10px] font-bold text-amber-700 bg-amber-50 dark:bg-amber-950/60 dark:text-amber-400 px-1.5 py-0.5 rounded-md">
+                    {tx('Unsaved', 'சேமிக்கப்படவில்லை')}
+                  </span>
+                )}
               </div>
-            </div>
-          )}
-          {/* Card 6: Live Mandi Tariff Calculation Simulator */}
-          <div className="bg-gradient-to-br from-slate-900 to-emerald-950 text-white p-5 sm:p-6 rounded-2xl shadow-xl space-y-4 border border-emerald-900/60">
-            <div className="flex items-center justify-between pb-3 border-b border-emerald-800/40">
-              <div className="flex items-center gap-2">
-                <Calculator className="w-5 h-5 text-amber-400" />
-                <h3 className="font-extrabold text-sm text-white">
-                  {tx('Live Tariff Simulation', 'நேரடி கட்டண கணக்கீடு')}
-                </h3>
-              </div>
-              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                {tx('Real-Time', 'நேரலை')}
-              </span>
-            </div>
-
-            <p className="text-[11px] text-emerald-100/80 leading-relaxed">
-              {tx('Test how your configured Commission %, Coolie, Rent, and Magimai charges affect a farmer settlement lot right now:', 'அமைக்கப்பட்ட கமிஷன் %, கூலி, வாடகை, மகிமை கட்டணங்கள் ஒரு விவசாயி பட்டியை எவ்வாறு பாதிக்கின்றன என்பதை இப்போதே சோதிக்கவும்:')}
-            </p>
-
-            <div className="grid grid-cols-2 gap-3 text-xs">
-              <div>
-                <label className="text-[10px] text-emerald-200/80 font-bold uppercase block mb-1">
-                  {tx('Quantity (Bunches/Bundles):', 'அளவு (தார்/கட்டுகள்):')}
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  value={testQuantity}
-                  onChange={e => setTestQuantity(Math.max(1, parseInt(e.target.value) || 0))}
-                  className="w-full p-2 rounded-xl bg-black/40 border border-emerald-700/60 text-white font-mono font-bold text-xs"
-                />
-              </div>
-
-              <div>
-                <label className="text-[10px] text-emerald-200/80 font-bold uppercase block mb-1">
-                  {tx('Rate per Unit (₹):', 'ஒரு அலகு விலை (₹):')}
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  value={testRate}
-                  onChange={e => setTestRate(Math.max(1, parseInt(e.target.value) || 0))}
-                  className="w-full p-2 rounded-xl bg-black/40 border border-emerald-700/60 text-white font-mono font-bold text-xs"
-                />
-              </div>
-            </div>
-
-            {/* Simulated Calculations Breakdown */}
-            <div className="bg-black/30 p-3.5 rounded-xl border border-emerald-800/50 space-y-2 text-xs font-mono">
-              <div className="flex justify-between text-slate-300">
-                <span>{tx('Gross Auction Value:', 'மொத்த ஏல மதிப்பு:')}</span>
-                <span className="font-bold text-white">₹{testGross.toLocaleString('en-IN')}</span>
-              </div>
-              <div className="flex justify-between text-emerald-300">
-                <span>{tx('Commission', 'கமிஷன்')} ({formData.defaultCommissionPercent}%):</span>
-                <span>- ₹{testCommission.toLocaleString('en-IN')}</span>
-              </div>
-              <div className="flex justify-between text-emerald-300">
-                <span>{tx('Coolie', 'கூலி')} (₹{formData.defaultCooliePerUnit}/{tx('unit', 'அலகு')}):</span>
-                <span>- ₹{testCoolie.toLocaleString('en-IN')}</span>
-              </div>
-              <div className="flex justify-between text-emerald-300">
-                <span>{tx('Rent', 'வாடகை')} (₹{formData.defaultRentPerUnit}/{tx('unit', 'அலகு')}):</span>
-                <span>- ₹{testRent.toLocaleString('en-IN')}</span>
-              </div>
-              <div className="flex justify-between text-emerald-300">
-                <span>{tx('Magimai', 'மகிமை')} (₹{formData.defaultMagimaiPerUnit}/{tx('unit', 'அலகு')}):</span>
-                <span>- ₹{testMagimai.toLocaleString('en-IN')}</span>
-              </div>
-
-              <div className="border-t border-emerald-700/60 pt-2 flex justify-between font-black text-amber-300 text-sm">
-                <span>{tx('Farmer Net Payout:', 'விவசாயி நிகர பட்டுவாடா:')}</span>
-                <span>₹{testNetFarmerPayout.toLocaleString('en-IN')}</span>
-              </div>
-            </div>
-
-            <div className="text-[10px] text-emerald-200/70 italic text-center">
-              {tx('Formula: Net Payout = Gross - (Comm + Coolie + Rent + Magimai)', 'சூத்திரம்: நிகர பட்டுவாடா = மொத்தம் - (கமிஷன் + கூலி + வாடகை + மகிமை)')}
-            </div>
-          </div>
-
-          {/* Card 7: Live Receipts & Print Desk Shortcuts */}
-          <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
-            <h3 className="font-extrabold text-sm text-slate-900 dark:text-white flex items-center justify-between">
-              <span>{tx('Dual-Format Print Desk', 'இரட்டை வடிவ அச்சு மேசை')}</span>
-              <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold uppercase">{tx('Ready', 'தயார்')}</span>
-            </h3>
-
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              {tx('The Mandi profile settings configured on this page feed directly into both live printing formats:', 'இப்பக்கத்தில் அமைக்கப்படும் மண்டி சுயவிவர அமைப்புகள் இரண்டு அச்சு வடிவங்களிலும் நேரடியாகப் பயன்படுத்தப்படும்:')}
-            </p>
-
-            <div className="space-y-2.5">
-              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
-                <div className="font-bold text-xs text-slate-900 dark:text-white flex items-center justify-between">
-                  <span>{tx('80mm Thermal POS Chit', '80mm தெர்மல் POS சீட்டு')}</span>
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-700">POS</span>
-                </div>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                  {tx('Instant slip printed for floor auction winning bids with buyer paddle & QR code.', 'ஏலத்தில் வென்ற விலைக்கு வியாபாரி எண் & QR குறியீட்டுடன் உடனடி சீட்டு அச்சிடப்படும்.')}
+              {!bill && (
+                <p className="text-[10px] text-slate-400 -mt-2">
+                  {tx('Showing the main bills. Pick a bill in the dropdown to preview others.', 'முக்கிய பில்கள் காட்டப்படுகின்றன. மற்றவற்றைப் பார்க்க பட்டியலில் தேர்வு செய்யவும்.')}
                 </p>
-              </div>
-
-              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
-                <div className="font-bold text-xs text-slate-900 dark:text-white flex items-center justify-between">
-                  <span>{tx('KVS Official A5 Portrait Sheet', 'KVS அதிகாரப்பூர்வ A5 தாள்')}</span>
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300">{tx('A5 Sheet', 'A5 தாள்')}</span>
-                </div>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                  {tx('Traditional Tamil receipt with phone, KVS boxed badge, and full deduction grid.', 'தொலைபேசி எண், KVS முத்திரை மற்றும் முழு பிடித்த விவர அட்டவணையுடன் கூடிய பாரம்பரிய தமிழ் ரசீது.')}
-                </p>
-              </div>
+              )}
+              {shown.map(key => {
+                const meta = BILL_DESIGNS.find(d => d.key === key)!;
+                return (
+                  <div key={key}>
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <span className="text-[10px] font-bold uppercase text-slate-400">{tx(meta.labelEn, meta.labelTa)}</span>
+                      {canOpenFull(key) && (
+                        <button
+                          type="button"
+                          onClick={() => setPreviewFormat(key)}
+                          className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
+                        >
+                          {tx('Open full bill', 'முழு பில் திற')}
+                        </button>
+                      )}
+                    </div>
+                    {renderMini(key)}
+                  </div>
+                );
+              })}
+              <p className="text-[10px] text-slate-400">
+                {transactions.length
+                  ? tx(`Full bills use your latest records (bill #${previewTxn.billNumber}) with the settings above, before saving.`, `முழு பில்கள் சமீபத்திய பதிவுகளை (பில் #${previewTxn.billNumber}) மேலே உள்ள அமைப்புகளுடன் காட்டும்.`)
+                  : tx('Full bills use a sample bill (no auction bills yet).', 'மாதிரி பில் (இன்னும் ஏல பில்கள் இல்லை).')}
+              </p>
             </div>
-
-            {onNavigate && (
-              <button
-                type="button"
-                onClick={() => onNavigate('/reports')}
-                className="w-full py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-              >
-                <span>{tx('Open Reports & Print Center', 'அறிக்கைகள் & அச்சு மையத்தைத் திற')}</span>
-                <ExternalLink className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
+            );
+          })()}
         </div>
+        )}
       </div>
+
+      {/* Full bill preview using the real receipt layouts with the current (unsaved) settings */}
+      {(previewFormat === 'a5' || previewFormat === 'pos') && (previewFormat === 'a5' ? (
+        <KvsA5Receipt transaction={previewTxn} profile={formData} onClose={() => setPreviewFormat(null)} onSwitchFormat={fmt => setPreviewFormat(fmt)} />
+      ) : (
+        <PosThermalReceipt transaction={previewTxn} profile={formData} onClose={() => setPreviewFormat(null)} onSwitchFormat={fmt => setPreviewFormat(fmt)} />
+      ))}
+      {previewFormat === 'patti' && previewSeller && (
+        <FarmerPattiSlip
+          seller={previewSeller}
+          transactions={transactions.filter(t => t.sellerId === previewSeller.id).slice(0, 5)}
+          profile={formData}
+          advanceRecovery={0}
+          onClose={() => setPreviewFormat(null)}
+        />
+      )}
+      {previewFormat === 'advance' && previewAdvance && (
+        <AdvanceReceipt
+          advance={previewAdvance}
+          employee={employees.find(e => e.id === previewAdvance.employeeId)}
+          profile={formData}
+          onClose={() => setPreviewFormat(null)}
+        />
+      )}
+      {previewFormat === 'salary' && previewPayroll && (
+        <SalarySlipReceipt
+          payroll={previewPayroll}
+          employee={employees.find(e => e.id === previewPayroll.employeeId)}
+          profile={formData}
+          onClose={() => setPreviewFormat(null)}
+        />
+      )}
     </div>
   );
 };

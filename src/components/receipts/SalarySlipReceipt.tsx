@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { PayrollRecord, MandiProfile, Employee } from '../../types';
 import { Printer, X } from 'lucide-react';
+import { printElement } from '../../utils/printElement';
 import { getInvoiceSettings, invoicePhones, invoiceStatutoryLine } from '../../utils/invoiceSettings';
 
 interface SalarySlipReceiptProps {
@@ -16,7 +17,10 @@ export const SalarySlipReceipt: React.FC<SalarySlipReceiptProps> = ({
   profile,
   onClose,
 }) => {
-  const inv = getInvoiceSettings(profile);
+  const inv = getInvoiceSettings(profile, 'salary');
+  // Only the bill itself is printed, on A5 paper.
+  const billRef = useRef<HTMLDivElement>(null);
+  const handlePrint = () => printElement(billRef.current, { paper: 'A5', title: `Salary-${payroll.payrollMonth}` });
   const contactLine = [invoicePhones(inv) ? `Phone: ${invoicePhones(inv)}` : '', invoiceStatutoryLine(inv), inv.showEmail ? inv.email : ''].filter(Boolean).join(' • ');
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
@@ -30,7 +34,7 @@ export const SalarySlipReceipt: React.FC<SalarySlipReceiptProps> = ({
           </div>
           <div className="flex items-center gap-2">
             <button
-              onClick={() => window.print()}
+              onClick={handlePrint}
               className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-all shadow-sm"
             >
               <Printer className="w-3.5 h-3.5" />
@@ -46,7 +50,7 @@ export const SalarySlipReceipt: React.FC<SalarySlipReceiptProps> = ({
         </div>
 
         {/* Printable Salary Slip */}
-        <div className="p-8 bg-white font-mono text-slate-900 leading-tight print-chit-container space-y-4">
+        <div ref={billRef} className="p-8 bg-white font-mono text-slate-900 leading-tight print-chit-container space-y-4">
           {/* Header */}
           <div className="text-center pb-3 border-b-2 border-slate-800 space-y-1">
             <h2 className="font-extrabold text-lg tracking-wider uppercase text-slate-900">
@@ -57,9 +61,12 @@ export const SalarySlipReceipt: React.FC<SalarySlipReceiptProps> = ({
             </p>
             <p className="text-[10px] text-slate-600">{inv.address}</p>
             {contactLine && <p className="text-[10px] text-slate-600">{contactLine}</p>}
-            <div className="inline-block px-3 py-0.5 bg-slate-100 rounded-sm text-[11px] font-bold tracking-widest mt-1">
-              ** SALARY DISBURSEMENT SLIP / சம்பள சீட்டு ({payroll.payrollMonth}) **
-            </div>
+            {inv.heading && (
+              <div className="inline-block px-3 py-0.5 bg-slate-100 rounded-sm text-[11px] font-bold tracking-widest mt-1">
+                {inv.heading}
+              </div>
+            )}
+            <div className="text-[11px] font-bold text-slate-700">{payroll.payrollMonth}</div>
           </div>
 
           {/* Employee & Bank Info */}
@@ -154,6 +161,7 @@ export const SalarySlipReceipt: React.FC<SalarySlipReceiptProps> = ({
           </div>
 
           {/* Signatures */}
+          {inv.showSignatures && (
           <div className="pt-8 pb-2 flex justify-between text-[11px] text-slate-600 font-sans">
             <div className="text-center">
               <div className="w-28 border-b border-slate-400 mb-1"></div>
@@ -164,6 +172,12 @@ export const SalarySlipReceipt: React.FC<SalarySlipReceiptProps> = ({
               <span>For {inv.title}<br />(Authorized Sign)</span>
             </div>
           </div>
+          )}
+          {(inv.footerNote || inv.footerNoteTamil) && (
+            <div className="text-center text-[10px] text-slate-500 pt-2 border-t border-dotted border-slate-300">
+              {inv.footerNote}{inv.footerNote && inv.footerNoteTamil ? ' / ' : ''}<span className="font-tamil">{inv.footerNoteTamil}</span>
+            </div>
+          )}
         </div>
       </div>
     </div>

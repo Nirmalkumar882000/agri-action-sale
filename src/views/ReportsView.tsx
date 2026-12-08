@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useApp } from '../context/AppContext';
 import {
   Seller,
@@ -12,6 +12,7 @@ import {
 } from '../types';
 import { localizeBilingual } from '../utils/i18n';
 import { getInvoiceSettings, invoicePhones, invoiceStatutoryLine } from '../utils/invoiceSettings';
+import type { BillDesignKey } from '../types';
 import {
   FileSpreadsheet,
   Download,
@@ -51,6 +52,8 @@ import {
 import { FarmerPattiSlip } from '../components/receipts/FarmerPattiSlip';
 import { KvsA5Receipt } from '../components/receipts/KvsA5Receipt';
 import { PosThermalReceipt } from '../components/receipts/PosThermalReceipt';
+import { KvsBillBody } from '../components/receipts/KvsBillBody';
+import { printElement } from '../utils/printElement';
 import { LedgerView } from './LedgerView';
 
 interface ReportsViewProps {
@@ -211,6 +214,19 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ onNavigate, initialTab
   const [previewDeskSummary, setPreviewDeskSummary] = useState<any>(null);
   const [receiptMode, setReceiptMode] = useState<'mandi-a5' | 'invoice-a4'>('mandi-a5');
   const [receiptFormat, setReceiptFormat] = useState<'mandi-tamil' | 'pos-english'>('mandi-tamil');
+  // Print only the document on screen (not the whole app), on the right paper size.
+  const deskViewportRef = useRef<HTMLDivElement>(null);
+  const reportDocRef = useRef<HTMLDivElement>(null);
+  const printDesk = (mode: 'mandi-a5' | 'invoice-a4') => {
+    setReceiptMode(mode);
+    // Let the chosen layout render before copying it to the print frame.
+    setTimeout(() => {
+      const docEl = deskViewportRef.current?.firstElementChild as HTMLElement | null;
+      const paper = mode === 'invoice-a4' ? 'A4' : receiptFormat === 'pos-english' ? '80mm' : 'A5';
+      printElement(docEl, { paper, title: `Bill-${previewDeskTx?.billNumber || ''}` });
+    }, 60);
+  };
+  const printReportDoc = () => printElement(reportDocRef.current, { paper: 'A4', title: `${shopTitle}-${activeTab}` });
 
   // PDF Preview Modal State (Matching Screenshots 1 & 2 for PDF button)
   const [showPdfPreviewModal, setShowPdfPreviewModal] = useState<boolean>(false);
@@ -559,12 +575,25 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ onNavigate, initialTab
   }, [appliedFilters, language]);
 
   // All printed headers come from Profile → Invoice & Bill Settings
-  const inv = getInvoiceSettings(profile);
+  const inv = getInvoiceSettings(profile, 'report');
   const invPhones = invoicePhones(inv);
-  const invStatutory = invoiceStatutoryLine(inv);
   const shopTitle = pick(inv.title, inv.titleTamil) || profile.shopName;
   const shopPlace = pick(inv.address, inv.addressTamil) || '';
-  const shopDescription = pick(inv.description, inv.descriptionTamil) || '';
+  // Each bill preview uses its own design from Profile → Invoice & Bill Settings.
+  const billDesign = (bill: BillDesignKey) => {
+    const d = getInvoiceSettings(profile, bill);
+    return {
+      inv: d,
+      title: pick(d.title, d.titleTamil) || profile.shopName,
+      place: pick(d.address, d.addressTamil) || '',
+      description: pick(d.description, d.descriptionTamil) || '',
+      phones: invoicePhones(d),
+      statutory: invoiceStatutoryLine(d),
+    };
+  };
+  const dA5 = billDesign('a5');
+  const dPos = billDesign('pos');
+  const dA4 = billDesign('a4');
 
   // Export Daily / Filtered Excel / CSV (Matching Image 1 & 2 layout)
   const exportFilteredExcel = () => {
@@ -983,7 +1012,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ onNavigate, initialTab
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => window.print()}
+                onClick={() => printDesk('mandi-a5')}
                 className="px-4 py-2 rounded-lg bg-[#055d44] hover:bg-[#044a36] text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
               >
                 {tr('Print POS Bill (A5)', 'POS பில் அச்சிடு (A5)')}
@@ -999,7 +1028,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ onNavigate, initialTab
               </button>
               <button
                 type="button"
-                onClick={() => window.print()}
+                onClick={() => printDesk('invoice-a4')}
                 className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold transition-colors cursor-pointer"
               >
                 {tr('Print A4', 'A4 அச்சிடு')}
@@ -1035,220 +1064,38 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ onNavigate, initialTab
           </div>
 
           {/* Centered Document Desk Viewport */}
-          <div className="bg-slate-100/70 dark:bg-slate-900/40 rounded-2xl p-6 sm:p-10 flex justify-center items-start border border-slate-200 dark:border-slate-800 min-h-[600px]">
-            {/* When Mandi Style (Tamil) */}
-            {receiptFormat === 'mandi-tamil' && receiptMode === 'mandi-a5' && (
-              <div className="max-w-[480px] w-full bg-white text-slate-900 shadow-xl rounded-sm p-8 border border-slate-200 font-mono text-xs leading-relaxed select-text">
-                {/* Phone right */}
-                {invPhones && (
-                  <div className="text-right font-bold text-slate-800 text-xs mb-3">
-                    {tr('Ph:', 'தொ.பே:')} {invPhones}
-                  </div>
-                )}
-
-                {/* Boxed Firm Title */}
-                <div className="text-center my-2">
-                  <div className="border border-black px-6 py-1 inline-block font-bold text-sm tracking-wider uppercase">
-                    {inv.logoText || shopTitle}
-                  </div>
+          <div ref={deskViewportRef} className="bg-slate-100/70 dark:bg-slate-900/40 rounded-2xl p-6 sm:p-10 flex justify-center items-start border border-slate-200 dark:border-slate-800 min-h-[600px]">
+            {/* A5 sheet & POS slip previews use the same KVS bill layout as the printed bills */}
+            {receiptMode === 'mandi-a5' && (receiptFormat === 'mandi-tamil' || receiptFormat === 'pos-english') && (() => {
+              const deskTx = previewDeskTx || transactions[0];
+              if (!deskTx) {
+                return <div className="text-xs text-slate-400 py-20">{tr('No bills to preview yet.', 'முன்னோட்டத்திற்கு பில்கள் இல்லை.')}</div>;
+              }
+              const pos = receiptFormat === 'pos-english';
+              return (
+                <div className={`w-full bg-white shadow-xl border border-slate-200 select-text ${pos ? 'max-w-[320px] p-4' : 'max-w-[480px] p-8'}`}>
+                  <KvsBillBody lines={[deskTx]} inv={pos ? dPos.inv : dA5.inv} size={pos ? 'pos' : 'a5'} />
                 </div>
-
-                {/* Subtitle */}
-                <div className="text-center text-xs font-bold mt-1 text-slate-800">
-                  {shopDescription}
-                </div>
-
-                {/* Address */}
-                <div className="text-center text-[11px] text-slate-700 mt-1 leading-snug">
-                  <div>{shopPlace}</div>
-                  {invStatutory && <div className="text-[10px]">{invStatutory}</div>}
-                </div>
-
-                {/* Bill No and Date */}
-                <div className="flex justify-between items-center mt-5 font-bold text-xs">
-                  <span>{tr('No.', 'எண்')} {previewDeskTx?.billNumber || '1186'}</span>
-                  <span>{tr('Date', 'தேதி')} {previewDeskTx?.date || '25/11/2026'}</span>
-                </div>
-
-                {/* Town & Party Name */}
-                <div className="mt-2 space-y-1 font-bold text-xs">
-                  <div className="flex">
-                    <span className="w-16">{tr('Town', 'ஊர்')}</span>
-                    <span>{previewDeskTx?.sellerVillage || 'Thiruchendur'}</span>
-                  </div>
-                  <div className="flex">
-                    <span className="w-16">{tr('Name', 'பெயர்')}</span>
-                    <span>
-                      {previewDeskType === 'buyer'
-                        ? previewDeskTx?.buyerName || 'Sathish'
-                        : previewDeskTx?.sellerName || 'Karunya'}
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>{tr('Bunch', 'தார்')}</span>
-                    <span>{tr('Bunch', 'தார்')} {previewDeskTx?.quantity || 1}</span>
-                  </div>
-                </div>
-
-                {/* Separator */}
-                <div className="text-center text-slate-400 my-2 select-none">
-                  ********************************************
-                </div>
-
-                {/* Table Header */}
-                <div className="flex justify-between font-bold text-xs px-1">
-                  <span>{tr('Qty', 'அளவு')}</span>
-                  <span>{tr('Amount', 'தொகை')}</span>
-                </div>
-
-                {/* Separator */}
-                <div className="text-center text-slate-400 my-2 select-none">
-                  ********************************************
-                </div>
-
-                {/* Item Row */}
-                <div className="flex justify-between text-xs px-1 font-bold">
-                  <span>
-                    {previewDeskTx?.quantity || 1} {previewDeskTx?.lotId ? tr('Red Banana', 'செவ்வாழை') : (previewDeskTx ? pick(previewDeskTx.productName, previewDeskTx.productNameTamil) : '') || tr('Red Banana', 'செவ்வாழை')}
-                  </span>
-                  <span>{(previewDeskTx?.grossAmount || 100).toFixed(2)}</span>
-                </div>
-
-                {/* Separator */}
-                <div className="text-center text-slate-400 my-2 select-none">
-                  ********************************************
-                </div>
-
-                {/* Deductions breakdown */}
-                <div className="space-y-1 text-xs px-1">
-                  <div className="flex justify-between">
-                    <span className="w-36 text-right">{tr('Rent', 'வாடகை')}</span>
-                    <span>{(previewDeskTx?.rentAmount || 0).toFixed(2)}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="w-36 text-right">{tr('Coolie', 'கூலி')}</span>
-                    <span>{(previewDeskTx?.coolieAmount || 4).toFixed(2)}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="w-36 text-right">{tr('Magimai', 'மகமை')}</span>
-                    <span>{(previewDeskTx?.magimaiAmount || 1).toFixed(2)}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="w-36 text-right">{tr('Commission', 'கமிஷன்')}</span>
-                    <span>{(previewDeskTx?.commissionAmount || 0).toFixed(2)}</span>
-                  </div>
-                </div>
-
-                {/* Separator */}
-                <div className="text-center text-slate-400 my-2 select-none">
-                  ********************************************
-                </div>
-
-                {/* Total row */}
-                <div className="flex justify-between text-xs font-bold px-1">
-                  <span>{previewDeskTx?.quantity || 1}</span>
-                  <span>
-                    {(
-                      (previewDeskTx?.coolieAmount || 4) +
-                      (previewDeskTx?.magimaiAmount || 1) +
-                      (previewDeskTx?.rentAmount || 0) +
-                      (previewDeskTx?.commissionAmount || 0)
-                    ).toFixed(2)}
-                  </span>
-                  <span>{(previewDeskTx?.grossAmount || 100).toFixed(2)}</span>
-                </div>
-
-                {/* Separator */}
-                <div className="text-center text-slate-400 my-2 select-none">
-                  ********************************************
-                </div>
-
-                {/* Net Balance row */}
-                <div className="flex justify-between text-xs font-black px-1 text-slate-900">
-                  <span className="text-sm">{tr('Balance', 'மீதம்')}</span>
-                  <span className="text-sm">
-                    {(
-                      (previewDeskTx?.grossAmount || 100) -
-                      ((previewDeskTx?.coolieAmount || 4) +
-                        (previewDeskTx?.magimaiAmount || 1) +
-                        (previewDeskTx?.rentAmount || 0) +
-                        (previewDeskTx?.commissionAmount || 0))
-                    ).toFixed(2)}
-                  </span>
-                </div>
-              </div>
-            )}
-
-            {/* When POS Slip (English) */}
-            {receiptFormat === 'pos-english' && receiptMode === 'mandi-a5' && (
-              <div className="max-w-[340px] w-full bg-white text-slate-950 p-6 shadow-xl border border-slate-300 font-mono text-xs">
-                <div className="text-center font-bold text-sm tracking-wider uppercase mb-1">
-                  {shopTitle}
-                </div>
-                {shopDescription && <div className="text-center text-[11px] text-slate-700">{shopDescription}</div>}
-                <div className="text-center text-[11px] text-slate-600 mb-2">
-                  {shopPlace}
-                  {invPhones && <div>{tr('Ph:', 'தொ.பே:')} {invPhones}</div>}
-                  {invStatutory && <div className="text-[10px]">{invStatutory}</div>}
-                </div>
-                <div className="border-t border-b border-dashed border-slate-400 py-1.5 my-2 flex justify-between text-[11px]">
-                  <span>{tr('BILL', 'பில்')}: #{previewDeskTx?.billNumber || '1186'}</span>
-                  <span>{previewDeskTx?.date || '25/11/2026'}</span>
-                </div>
-                <div className="space-y-1 text-xs">
-                  <div className="flex justify-between">
-                    <span className="text-slate-500">{tr('Party:', 'நபர்:')}</span>
-                    <span className="font-bold">
-                      {previewDeskType === 'buyer' ? previewDeskTx?.buyerName : previewDeskTx?.sellerName}
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-500">{tr('Item:', 'சரக்கு:')}</span>
-                    <span className="font-bold">{(previewDeskTx ? pick(previewDeskTx.productName, previewDeskTx.productNameTamil) : '') || tr('Red Banana', 'செவ்வாழை')}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-500">{tr('Quantity:', 'அளவு:')}</span>
-                    <span className="font-bold font-mono">{previewDeskTx?.quantity || 1}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-500">{tr('Rate:', 'விலை:')}</span>
-                    <span className="font-bold font-mono">₹{previewDeskTx?.ratePerUnit || 100}</span>
-                  </div>
-                </div>
-                <div className="border-t border-dashed border-slate-400 my-2" />
-                <div className="flex justify-between font-bold">
-                  <span>{tr('Gross Total:', 'மொத்த தொகை:')}</span>
-                  <span>₹{(previewDeskTx?.grossAmount || 100).toFixed(2)}</span>
-                </div>
-                <div className="flex justify-between text-rose-600">
-                  <span>{tr('Deductions:', 'பிடித்தங்கள்:')}</span>
-                  <span>-₹{((previewDeskTx?.coolieAmount || 4) + (previewDeskTx?.magimaiAmount || 1)).toFixed(2)}</span>
-                </div>
-                <div className="border-t-2 border-slate-900 my-2" />
-                <div className="flex justify-between font-black text-sm text-emerald-800">
-                  <span>{tr('NET PAYABLE:', 'நிகர செலுத்த வேண்டியது:')}</span>
-                  <span>₹{((previewDeskTx?.grossAmount || 100) - 5).toFixed(2)}</span>
-                </div>
-              </div>
-            )}
+              );
+            })()}
 
             {/* When Full Invoice (A4) */}
             {receiptMode === 'invoice-a4' && (
               <div className="max-w-[650px] w-full bg-white text-slate-900 shadow-xl p-8 border border-slate-300 font-sans text-xs min-h-[600px]">
                 <div className="border-b-2 border-emerald-800 pb-4 flex justify-between items-start">
                   <div>
-                    <h2 className="text-xl font-black text-emerald-800 uppercase tracking-tight">{shopTitle}</h2>
-                    {shopDescription && <p className="text-[11px] text-slate-600">{shopDescription}</p>}
+                    <h2 className="text-xl font-black text-emerald-800 uppercase tracking-tight">{dA4.title}</h2>
+                    {dA4.description && <p className="text-[11px] text-slate-600">{dA4.description}</p>}
                     <p className="text-[11px] text-slate-500">
-                      {[shopPlace, invPhones ? `${tr('Ph:', 'தொ.பே:')} ${invPhones}` : ''].filter(Boolean).join(' • ')}
+                      {[dA4.place, dA4.phones ? `${tr('Ph:', 'தொ.பே:')} ${dA4.phones}` : ''].filter(Boolean).join(' • ')}
                     </p>
-                    {(invStatutory || (inv.showEmail && inv.email)) && (
-                      <p className="text-[11px] text-slate-500">{[invStatutory, inv.showEmail ? inv.email : ''].filter(Boolean).join(' • ')}</p>
+                    {(dA4.statutory || (dA4.inv.showEmail && dA4.inv.email)) && (
+                      <p className="text-[11px] text-slate-500">{[dA4.statutory, dA4.inv.showEmail ? dA4.inv.email : ''].filter(Boolean).join(' • ')}</p>
                     )}
                   </div>
                   <div className="text-right">
                     <span className="inline-block px-3 py-1 rounded bg-emerald-100 text-emerald-800 font-bold text-xs uppercase mb-1">
-                      {inv.a4InvoiceHeading}
+                      {dA4.inv.heading}
                     </span>
                     <p className="font-mono text-xs">{tr('Inv', 'பட்டியல்')}: #{previewDeskTx?.chitNumber || 'KVS-2026-1186'}</p>
                     <p className="text-slate-500 text-xs">{tr('Date', 'தேதி')}: {previewDeskTx?.date || '25/11/2026'}</p>
@@ -2616,7 +2463,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ onNavigate, initialTab
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => window.print()}
+                  onClick={printReportDoc}
                   className="px-4 py-1.5 rounded-lg bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs"
                 >
                   <Printer className="w-3.5 h-3.5" />
@@ -2714,7 +2561,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ onNavigate, initialTab
                 </button>
                 <button
                   type="button"
-                  onClick={() => window.print()}
+                  onClick={printReportDoc}
                   className="p-1 hover:text-white hover:bg-white/10 rounded cursor-pointer"
                   title={tr('Print Document', 'ஆவணத்தை அச்சிடு')}
                 >
@@ -2750,6 +2597,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ onNavigate, initialTab
                     transformOrigin: 'top center',
                     transition: 'transform 0.15s ease-out',
                   }}
+                  ref={reportDocRef}
                   className="w-full max-w-[680px] bg-white text-slate-900 shadow-2xl p-8 border border-slate-300 min-h-[820px] font-sans text-xs"
                 >
                   {/* Top Header Box with Single Black Rectangular Border */}
