@@ -11,6 +11,7 @@ import {
   Language,
 } from '../types';
 import { localizeBilingual } from '../utils/i18n';
+import { getInvoiceSettings, invoicePhones, invoiceStatutoryLine } from '../utils/invoiceSettings';
 import {
   FileSpreadsheet,
   Download,
@@ -557,8 +558,13 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ onNavigate, initialTab
     return tr('All Dates', 'அனைத்து தேதிகள்');
   }, [appliedFilters, language]);
 
-  const shopTitle = pick(profile.shopName, profile.shopNameTamil) || 'KVS TRADERS';
-  const shopPlace = pick(profile.marketLocation, profile.marketLocationTamil) || '';
+  // All printed headers come from Profile → Invoice & Bill Settings
+  const inv = getInvoiceSettings(profile);
+  const invPhones = invoicePhones(inv);
+  const invStatutory = invoiceStatutoryLine(inv);
+  const shopTitle = pick(inv.title, inv.titleTamil) || profile.shopName;
+  const shopPlace = pick(inv.address, inv.addressTamil) || '';
+  const shopDescription = pick(inv.description, inv.descriptionTamil) || '';
 
   // Export Daily / Filtered Excel / CSV (Matching Image 1 & 2 layout)
   const exportFilteredExcel = () => {
@@ -817,7 +823,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ onNavigate, initialTab
   );
 
   const greeting = (name: string) => tr(`Dear ${name},`, `அன்புள்ள ${name},`);
-  const signature = () => tr(`- ${shopTitle}${profile.phone ? `, Ph: ${profile.phone}` : ''}`, `- ${shopTitle}${profile.phone ? `, தொலைபேசி: ${profile.phone}` : ''}`);
+  const signature = () => tr(`- ${shopTitle}${invPhones ? `, Ph: ${invPhones}` : ''}`, `- ${shopTitle}${invPhones ? `, தொலைபேசி: ${invPhones}` : ''}`);
 
   const openShare = (recipients: Array<{ name: string; mobile: string }>, channel: 'SMS' | 'WhatsApp', body: string, personal = true) => {
     setShareRecipients(recipients.map((r, i) => ({ key: `${r.mobile}-${i}`, name: r.name, mobile: r.mobile })));
@@ -1034,26 +1040,28 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ onNavigate, initialTab
             {receiptFormat === 'mandi-tamil' && receiptMode === 'mandi-a5' && (
               <div className="max-w-[480px] w-full bg-white text-slate-900 shadow-xl rounded-sm p-8 border border-slate-200 font-mono text-xs leading-relaxed select-text">
                 {/* Phone right */}
-                <div className="text-right font-bold text-slate-800 text-xs mb-3">
-                  {tr('Ph:', 'தொ.பே:')} {profile.phone || '0462-2332710'}
-                </div>
+                {invPhones && (
+                  <div className="text-right font-bold text-slate-800 text-xs mb-3">
+                    {tr('Ph:', 'தொ.பே:')} {invPhones}
+                  </div>
+                )}
 
                 {/* Boxed Firm Title */}
                 <div className="text-center my-2">
                   <div className="border border-black px-6 py-1 inline-block font-bold text-sm tracking-wider uppercase">
-                    GREEN - AGRO
+                    {inv.logoText || shopTitle}
                   </div>
                 </div>
 
                 {/* Subtitle */}
                 <div className="text-center text-xs font-bold mt-1 text-slate-800">
-                  {tr('Banana & Leaf Commission Trade', 'வாழைக்காய் , இலை கமிஷன் வியாபாரம்')}
+                  {shopDescription}
                 </div>
 
                 {/* Address */}
                 <div className="text-center text-[11px] text-slate-700 mt-1 leading-snug">
-                  <div>{tr('Pilliyar kovil north street, Ottanchathiram ,', 'பிள்ளையார் கோவில் வடக்கு தெரு, ஒட்டன்சத்திரம் ,')}</div>
-                  <div>{tr('Tirunelveli, Tiruppur', 'திருநெல்வேலி, திருப்பூர்')}</div>
+                  <div>{shopPlace}</div>
+                  {invStatutory && <div className="text-[10px]">{invStatutory}</div>}
                 </div>
 
                 {/* Bill No and Date */}
@@ -1175,10 +1183,13 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ onNavigate, initialTab
             {receiptFormat === 'pos-english' && receiptMode === 'mandi-a5' && (
               <div className="max-w-[340px] w-full bg-white text-slate-950 p-6 shadow-xl border border-slate-300 font-mono text-xs">
                 <div className="text-center font-bold text-sm tracking-wider uppercase mb-1">
-                  GREEN - AGRO
+                  {shopTitle}
                 </div>
+                {shopDescription && <div className="text-center text-[11px] text-slate-700">{shopDescription}</div>}
                 <div className="text-center text-[11px] text-slate-600 mb-2">
-                  {tr('Naywarkulam Mandi Yard, Tirunelveli', 'நயவர்குளம் மண்டி வளாகம், திருநெல்வேலி')}
+                  {shopPlace}
+                  {invPhones && <div>{tr('Ph:', 'தொ.பே:')} {invPhones}</div>}
+                  {invStatutory && <div className="text-[10px]">{invStatutory}</div>}
                 </div>
                 <div className="border-t border-b border-dashed border-slate-400 py-1.5 my-2 flex justify-between text-[11px]">
                   <span>{tr('BILL', 'பில்')}: #{previewDeskTx?.billNumber || '1186'}</span>
@@ -1226,13 +1237,18 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ onNavigate, initialTab
               <div className="max-w-[650px] w-full bg-white text-slate-900 shadow-xl p-8 border border-slate-300 font-sans text-xs min-h-[600px]">
                 <div className="border-b-2 border-emerald-800 pb-4 flex justify-between items-start">
                   <div>
-                    <h2 className="text-xl font-black text-emerald-800 uppercase tracking-tight">Green-Agro</h2>
-                    <p className="text-[11px] text-slate-600">{tr('Wholesale Commission Mandi & Produce Market', 'மொத்த கமிஷன் மண்டி & விளைபொருள் சந்தை')}</p>
-                    <p className="text-[11px] text-slate-500">{tr('Naywarkulam, Tirunelveli, Tamil Nadu • Ph: 0462-2332710', 'நயவர்குளம், திருநெல்வேலி, தமிழ்நாடு • தொ.பே: 0462-2332710')}</p>
+                    <h2 className="text-xl font-black text-emerald-800 uppercase tracking-tight">{shopTitle}</h2>
+                    {shopDescription && <p className="text-[11px] text-slate-600">{shopDescription}</p>}
+                    <p className="text-[11px] text-slate-500">
+                      {[shopPlace, invPhones ? `${tr('Ph:', 'தொ.பே:')} ${invPhones}` : ''].filter(Boolean).join(' • ')}
+                    </p>
+                    {(invStatutory || (inv.showEmail && inv.email)) && (
+                      <p className="text-[11px] text-slate-500">{[invStatutory, inv.showEmail ? inv.email : ''].filter(Boolean).join(' • ')}</p>
+                    )}
                   </div>
                   <div className="text-right">
                     <span className="inline-block px-3 py-1 rounded bg-emerald-100 text-emerald-800 font-bold text-xs uppercase mb-1">
-                      {tr('Tax Invoice / Chit', 'வரி விலைப்பட்டியல் / சீட்டு')}
+                      {inv.a4InvoiceHeading}
                     </span>
                     <p className="font-mono text-xs">{tr('Inv', 'பட்டியல்')}: #{previewDeskTx?.chitNumber || 'KVS-2026-1186'}</p>
                     <p className="text-slate-500 text-xs">{tr('Date', 'தேதி')}: {previewDeskTx?.date || '25/11/2026'}</p>
@@ -2713,7 +2729,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ onNavigate, initialTab
               <div className="w-40 bg-[#323639] p-3 flex flex-col items-center border-r border-black/40 overflow-y-auto shrink-0 select-none">
                 <div className="border-2 border-blue-500 rounded p-1 bg-white w-28 h-36 shadow-lg overflow-hidden flex flex-col items-center text-[4px] leading-tight text-slate-700 cursor-pointer">
                   <div className="w-full border border-black p-0.5 text-center font-bold text-[5px] mb-1">
-                    Green-Agro
+                    {shopTitle}
                   </div>
                   <div className="w-full border-t border-slate-300 my-0.5" />
                   <div className="w-full space-y-0.5 opacity-60">
@@ -2739,10 +2755,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ onNavigate, initialTab
                   {/* Top Header Box with Single Black Rectangular Border */}
                   <div className="border border-black p-4 mb-4 flex items-center justify-between">
                     <div className="font-bold text-xs uppercase tracking-wider text-black">
-                      TIRUPPUR
+                      {inv.city}
                     </div>
                     <div className="text-xl font-bold tracking-tight text-center text-black">
-                      Green-Agro
+                      {shopTitle}
                     </div>
                     <div className="text-right">
                       <div className="font-bold text-xs uppercase tracking-wider text-black">

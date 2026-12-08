@@ -1,6 +1,7 @@
 import React from 'react';
 import { AuctionTransaction, MandiProfile } from '../../types';
 import { Printer, X } from 'lucide-react';
+import { getInvoiceSettings, invoicePhones, invoiceStatutoryLine } from '../../utils/invoiceSettings';
 
 interface PosThermalReceiptProps {
   transaction: AuctionTransaction;
@@ -29,6 +30,8 @@ export const PosThermalReceipt: React.FC<PosThermalReceiptProps> = ({
   onClose,
   onSwitchFormat,
 }) => {
+  const inv = getInvoiceSettings(profile);
+  const statutory = invoiceStatutoryLine(inv);
   return (
     <div className="fixed inset-0 z-[9999] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
       <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-sm max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
@@ -77,16 +80,22 @@ export const PosThermalReceipt: React.FC<PosThermalReceiptProps> = ({
             {/* Header */}
             <div className="text-center pb-2 border-b-2 border-dashed border-black space-y-0.5">
               <h2 className="font-black text-lg tracking-wider uppercase">
-                {profile.shopName}
+                {inv.title}
               </h2>
-              <p className="text-[11px] font-tamil font-bold">
-                {profile.taglineTamil}
-              </p>
-              <p className="text-[10px]">{profile.marketLocationTamil}</p>
-              <p className="text-[10px]">Ph: {profile.phone}</p>
-              <div className="text-[9px] uppercase tracking-widest text-slate-600 mt-1">
-                ** POS SALE SLIP / மண்டி சீட்டு **
-              </div>
+              {(inv.descriptionTamil || inv.description) && (
+                <p className="text-[11px] font-tamil font-bold">{inv.descriptionTamil || inv.description}</p>
+              )}
+              {(inv.addressTamil || inv.address) && (
+                <p className="text-[10px] font-tamil">{inv.addressTamil || inv.address}</p>
+              )}
+              {invoicePhones(inv) && <p className="text-[10px]">Ph: {invoicePhones(inv)}</p>}
+              {inv.showEmail && inv.email && <p className="text-[10px]">{inv.email}</p>}
+              {statutory && <p className="text-[9px]">{statutory}</p>}
+              {inv.posSlipHeading && (
+                <div className="text-[9px] uppercase tracking-widest text-slate-600 mt-1">
+                  {inv.posSlipHeading}
+                </div>
+              )}
             </div>
 
             {/* Bill Info */}
@@ -159,11 +168,27 @@ export const PosThermalReceipt: React.FC<PosThermalReceiptProps> = ({
               </div>
             </div>
 
+            {inv.showSignatures && (
+              <div className="pt-3 flex justify-between text-[9px] font-sans text-slate-700">
+                <div className="text-center">
+                  <div className="w-20 border-b border-black mb-1"></div>
+                  <span>Buyer Sign</span>
+                </div>
+                <div className="text-center">
+                  <div className="w-24 border-b border-black mb-1"></div>
+                  <span>For {inv.title}</span>
+                </div>
+              </div>
+            )}
+
             {/* Footer */}
-            <div className="text-center text-[9px] text-slate-500 pt-1">
-              Thank You! Visit Again.<br />
-              Authorized Mandi Gate Pass Slip
-            </div>
+            {(inv.footerNote || inv.footerNoteTamil) && (
+              <div className="text-center text-[9px] text-slate-500 pt-1">
+                {inv.footerNote}
+                {inv.footerNote && inv.footerNoteTamil && <br />}
+                <span className="font-tamil">{inv.footerNoteTamil}</span>
+              </div>
+            )}
 
             <div className="text-center text-[10px] text-slate-400 select-none">
               - - - - - - - - [ Cut Here ] - - - - - - - -

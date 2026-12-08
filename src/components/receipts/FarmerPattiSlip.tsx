@@ -1,6 +1,7 @@
 import React from 'react';
 import { Seller, MandiProfile, AuctionTransaction } from '../../types';
 import { Printer, X } from 'lucide-react';
+import { getInvoiceSettings, invoicePhones, invoiceStatutoryLine } from '../../utils/invoiceSettings';
 
 interface FarmerPattiSlipProps {
   seller: Seller;
@@ -17,6 +18,8 @@ export const FarmerPattiSlip: React.FC<FarmerPattiSlipProps> = ({
   advanceRecovery,
   onClose,
 }) => {
+  const inv = getInvoiceSettings(profile);
+  const contactLine = [invoicePhones(inv) ? `Phone: ${invoicePhones(inv)}` : '', invoiceStatutoryLine(inv), inv.showEmail ? inv.email : ''].filter(Boolean).join(' • ');
   const sellerTxs = transactions.filter(tx => tx.sellerId === seller.id);
 
   const grossTotal = sellerTxs.reduce((sum, tx) => sum + tx.grossAmount, 0);
@@ -61,14 +64,14 @@ export const FarmerPattiSlip: React.FC<FarmerPattiSlipProps> = ({
           {/* Header */}
           <div className="text-center pb-3 border-b-2 border-slate-800 space-y-1">
             <h2 className="font-extrabold text-xl tracking-wider uppercase text-slate-900">
-              {profile.shopName}
+              {inv.title}
             </h2>
             <p className="text-sm font-semibold font-tamil text-slate-800">
-              {profile.shopNameTamil}
+              {inv.titleTamil}
             </p>
-            <p className="text-xs text-slate-600">{profile.address}</p>
+            <p className="text-xs text-slate-600">{inv.address}</p>
             <p className="text-xs text-slate-600">
-              Phone: {profile.phone} • Mandi Lic: {profile.mandiLicenseNo}
+              {contactLine}
             </p>
             <div className="inline-block px-4 py-1 bg-slate-100 rounded-sm text-xs font-bold tracking-widest mt-1">
               ** FARMER SETTLEMENT PATTI / உழவர் விற்பனை பட்டி **
@@ -162,7 +165,8 @@ export const FarmerPattiSlip: React.FC<FarmerPattiSlipProps> = ({
             </span>
           </div>
 
-          {/* Signatures */}
+          {/* Signatures (Profile → Invoice & Bill Settings) */}
+          {inv.showSignatures && (
           <div className="pt-8 pb-2 flex justify-between text-xs text-slate-600 font-sans">
             <div className="text-center">
               <div className="w-32 border-b border-slate-400 mb-1"></div>
@@ -170,9 +174,10 @@ export const FarmerPattiSlip: React.FC<FarmerPattiSlipProps> = ({
             </div>
             <div className="text-center">
               <div className="w-36 border-b border-slate-400 mb-1"></div>
-              <span>For {profile.shopName}</span>
+              <span>For {inv.title}</span>
             </div>
           </div>
+          )}
         </div>
       </div>
     </div>

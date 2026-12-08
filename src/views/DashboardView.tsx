@@ -128,7 +128,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
       const txTime = parseTxDate(txn.date);
       if (!txTime) return true;
       if (dateFilter === 'today') return txTime >= startOfToday && txTime <= endOfToday;
-      if (dateFilter === 'week') return txTime >= startOfToday - 7 * 86400000 && txTime <= endOfToday;
+      if (dateFilter === 'week') {
+        // This week = Monday to today, so the weekday chart lines up with the calendar week.
+        const startOfWeek = startOfToday - ((now.getDay() + 6) % 7) * 86400000;
+        return txTime >= startOfWeek && txTime <= endOfToday;
+      }
       if (dateFilter === 'month') {
         const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
         return txTime >= startOfMonth && txTime <= endOfToday;
@@ -156,19 +160,28 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
   const buyersBlocked = buyers.filter(b => b.status === 'Blocked').length;
   const effectiveCommissionPct = totalFloorTurnover > 0 ? (totalCommission / totalFloorTurnover) * 100 : 0;
 
-  // Turnover grouped by weekday (Mon..Sun) for the selected period
-  const weekdayTurnover = useMemo(() => {
-    const totals = [0, 0, 0, 0, 0, 0, 0];
+  // Turnover grouped by weekday (Mon..Sun) for the selected period: ₹, bill count, quantity and distinct dates
+  const weekdayStats = useMemo(() => {
+    const stats = Array.from({ length: 7 }, () => ({ amount: 0, bills: 0, qty: 0, dates: new Set<string>() }));
     filteredTransactions.forEach(txn => {
       const time = parseTxDate(txn.date);
       if (!time) return;
       const jsDay = new Date(time).getDay(); // 0 = Sun
-      totals[(jsDay + 6) % 7] += txn.grossAmount;
+      const s = stats[(jsDay + 6) % 7];
+      s.amount += txn.grossAmount;
+      s.bills += 1;
+      s.qty += txn.quantity;
+      s.dates.add(txn.date);
     });
-    return totals;
+    return stats;
   }, [filteredTransactions]);
-  const maxWeekday = Math.max(...weekdayTurnover);
-  const peakIndex = maxWeekday > 0 ? weekdayTurnover.indexOf(maxWeekday) : -1;
+  const [weekdayMetric, setWeekdayMetric] = useState<'amount' | 'bills'>('amount');
+  const weekdayValues = weekdayStats.map(s => (weekdayMetric === 'amount' ? s.amount : s.bills));
+  const weekdayTurnover = weekdayStats.map(s => s.amount);
+  const maxWeekday = Math.max(...weekdayValues);
+  const peakIndex = maxWeekday > 0 ? weekdayValues.indexOf(maxWeekday) : -1;
+  const activeDays = weekdayStats.filter(s => s.bills > 0).length;
+  const tradingDates = new Set(filteredTransactions.map(t => t.date)).size;
   const weekdayLabels = [
     tx('Mon', 'திங்'),
     tx('Tue', 'செவ்'),
@@ -179,32 +192,55 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
     tx('Sun', 'ஞாயி'),
   ];
 
-  // Commodity mix by quantity sold
+  // Commodity mix. Bunches, leaf bundles, crates etc. are different units, so the share is
+  // by sale value (₹) by default; quantity is still listed per commodity with its own unit.
+  const [mixMetric, setMixMetric] = useState<'amount' | 'qty'>('amount');
   const commodityMix = useMemo(() => {
-    const map = new Map<string, { label: string; qty: number }>();
+    type Row = { key: string; label: string; qty: number; amount: number; bills: number; units: Set<string> };
+    const map = new Map<string, Row>();
     filteredTransactions.forEach(txn => {
       const key = txn.productName || '—';
-      const entry = map.get(key) ?? { label: pick(txn.productName, txn.productNameTamil), qty: 0 };
+      const entry = map.get(key) ?? { key, label: pick(txn.productName, txn.productNameTamil), qty: 0, amount: 0, bills: 0, units: new Set<string>() };
       entry.qty += txn.quantity;
+      entry.amount += txn.grossAmount;
+      entry.bills += 1;
+      if (txn.unit) entry.units.add(txn.unit);
       map.set(key, entry);
     });
-    const sorted = [...map.values()].sort((a, b) => b.qty - a.qty);
-    const top = sorted.slice(0, 4);
-    const rest = sorted.slice(4).reduce((s, e) => s + e.qty, 0);
-    if (rest > 0) top.push({ label: tx('Others', 'மற்றவை'), qty: rest });
-    const total = top.reduce((s, e) => s + e.qty, 0);
+    const metric = (r: { qty: number; amount: number }) => (mixMetric === 'amount' ? r.amount : r.qty);
+    const sorted = [...map.values()].sort((a, b) => metric(b) - metric(a));
+    const top: Row[] = sorted.slice(0, 5);
+    const restRows = sorted.slice(5);
+    if (restRows.length) {
+      top.push({
+        key: '__others',
+        label: tx(`Others (${restRows.length})`, `மற்றவை (${restRows.length})`),
+        qty: restRows.reduce((s, e) => s + e.qty, 0),
+        amount: restRows.reduce((s, e) => s + e.amount, 0),
+        bills: restRows.reduce((s, e) => s + e.bills, 0),
+        units: new Set(restRows.flatMap(r => [...r.units])),
+      });
+    }
+    const total = top.reduce((s, e) => s + metric(e), 0);
+    const totalAmount = top.reduce((s, e) => s + e.amount, 0);
+    const totalQty = top.reduce((s, e) => s + e.qty, 0);
+    const mixedUnits = new Set(top.flatMap(r => [...r.units])).size > 1;
     let offset = 0;
     return {
       total,
+      totalAmount,
+      totalQty,
+      mixedUnits,
       slices: top.map((e, i) => {
-        const pct = total ? (e.qty / total) * 100 : 0;
-        const slice = { ...e, pct, color: CHART_COLORS[i % CHART_COLORS.length], offset };
+        const pct = total ? (metric(e) / total) * 100 : 0;
+        const unit = e.units.size === 1 ? lu([...e.units][0]) : tx('units', 'அலகுகள்');
+        const slice = { ...e, unit, pct, color: CHART_COLORS[i % CHART_COLORS.length], offset };
         offset += pct;
         return slice;
       }),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filteredTransactions, language]);
+  }, [filteredTransactions, language, mixMetric]);
 
 
   const periods: { key: PeriodKey; label: string }[] = [
@@ -430,47 +466,78 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
       {/* ───────── Charts ───────── */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Turnover by weekday */}
-        <section className={`${card} lg:col-span-7 p-5`}>
-          <div className="flex flex-wrap items-start justify-between gap-2">
+        <section className={`${card} lg:col-span-7 p-5 flex flex-col`}>
+          <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h3 className="text-sm font-bold text-foreground">{tx('Turnover by Day of Week', 'வார நாள் வாரியான விற்பனை')}</h3>
               <p className="text-xs text-muted-foreground">
-                {tx('Gross auction sales (₹) for the selected period', 'தேர்ந்த காலத்தின் மொத்த ஏல விற்பனை (₹)')}
+                {weekdayMetric === 'amount'
+                  ? tx(`Gross auction sales (₹) · ${periodName[dateFilter]}`, `மொத்த ஏல விற்பனை (₹) · ${periodName[dateFilter]}`)
+                  : tx(`Number of bills · ${periodName[dateFilter]}`, `பில்களின் எண்ணிக்கை · ${periodName[dateFilter]}`)}
               </p>
             </div>
-            <div className="text-right">
-              <div className="text-lg font-black text-foreground tabular-nums">{formatCompactINR(totalFloorTurnover)}</div>
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{tx('Total', 'மொத்தம்')}</div>
+            <div className="flex items-start gap-3">
+              <div className="inline-flex rounded-lg bg-muted p-0.5 text-[11px] font-bold">
+                {([
+                  ['amount', tx('₹ Value', '₹ மதிப்பு')],
+                  ['bills', tx('Bills', 'பில்கள்')],
+                ] as const).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setWeekdayMetric(key)}
+                    className={`rounded-md px-2.5 py-1 cursor-pointer transition-all ${
+                      weekdayMetric === key ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div className="text-right">
+                <div className="text-lg font-black text-foreground tabular-nums">
+                  {weekdayMetric === 'amount' ? formatCompactINR(totalFloorTurnover) : billCount.toLocaleString('en-IN')}
+                </div>
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{tx('Total', 'மொத்தம்')}</div>
+              </div>
             </div>
           </div>
 
-          <div className="relative mt-5 h-52">
+          <div className="relative mt-6 h-52">
             {/* gridlines */}
-            <div className="absolute inset-0 bottom-6 flex flex-col justify-between pointer-events-none">
+            <div className="absolute inset-0 bottom-10 flex flex-col justify-between pointer-events-none">
               {[0, 1, 2, 3].map(i => (
                 <div key={i} className="border-t border-dashed border-border/70" />
               ))}
             </div>
             {maxWeekday === 0 ? (
-              <div className="absolute inset-0 bottom-6 flex items-center justify-center text-xs text-muted-foreground">
+              <div className="absolute inset-0 bottom-10 flex items-center justify-center text-xs text-muted-foreground">
                 {tx('No sales in this period yet', 'இக்காலத்தில் விற்பனை இல்லை')}
               </div>
             ) : null}
             <div className="relative flex h-full items-end gap-3 px-1">
-              {weekdayTurnover.map((amount, i) => {
+              {weekdayStats.map((s, i) => {
+                const value = weekdayValues[i];
                 const isPeak = i === peakIndex;
-                const pct = maxWeekday ? Math.max((amount / maxWeekday) * 100, amount > 0 ? 4 : 0) : 0;
+                const pct = maxWeekday ? Math.max((value / maxWeekday) * 100, value > 0 ? 4 : 0) : 0;
+                const valueLabel = weekdayMetric === 'amount' ? formatCompactINR(s.amount) : String(s.bills);
+                const tip = s.bills
+                  ? tx(
+                      `${weekdayLabels[i]}: ₹${s.amount.toLocaleString('en-IN')} • ${s.bills} bills • ${s.qty} qty • ${s.dates.size} day(s)`,
+                      `${weekdayLabels[i]}: ₹${s.amount.toLocaleString('en-IN')} • ${s.bills} பில்கள் • ${s.qty} அளவு • ${s.dates.size} நாள்`
+                    )
+                  : tx(`${weekdayLabels[i]}: no sales`, `${weekdayLabels[i]}: விற்பனை இல்லை`);
                 return (
-                  <div key={i} className="group flex h-full flex-1 flex-col items-center justify-end gap-1.5">
-                    <div className="relative flex w-full flex-1 items-end justify-center pb-0">
-                      {amount > 0 && (
+                  <div key={i} className="group flex h-full flex-1 flex-col items-center justify-end gap-1" title={tip}>
+                    <div className="relative flex w-full flex-1 items-end justify-center">
+                      {value > 0 && (
                         <span
-                          className={`absolute left-1/2 -translate-x-1/2 text-[10px] font-bold tabular-nums whitespace-nowrap transition-opacity ${
-                            isPeak ? 'text-amber-600 dark:text-amber-400 opacity-100' : 'text-muted-foreground opacity-0 group-hover:opacity-100'
+                          className={`absolute left-1/2 -translate-x-1/2 text-[10px] font-bold tabular-nums whitespace-nowrap ${
+                            isPeak ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground'
                           }`}
                           style={{ bottom: `calc(${pct}% + 4px)` }}
                         >
-                          {formatCompactINR(amount)}
+                          {valueLabel}
                         </span>
                       )}
                       <div
@@ -478,72 +545,158 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
                           isPeak ? 'bg-gradient-to-t from-amber-500 to-amber-300' : 'bg-gradient-to-t from-[#0B7A72] to-teal-400'
                         }`}
                         style={{ height: `${pct}%` }}
-                        title={`${weekdayLabels[i]}: ₹${amount.toLocaleString('en-IN')}`}
                       />
                     </div>
-                    <span className={`h-4 text-[11px] font-semibold ${isPeak ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground'}`}>
+                    <span className={`text-[11px] font-semibold leading-none ${isPeak ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground'}`}>
                       {weekdayLabels[i]}
+                    </span>
+                    <span className="h-3 text-[9px] font-medium leading-none text-muted-foreground tabular-nums">
+                      {weekdayMetric === 'amount'
+                        ? s.bills > 0 ? tx(`${s.bills} bills`, `${s.bills} பில்`) : ''
+                        : s.amount > 0 ? formatCompactINR(s.amount) : ''}
                     </span>
                   </div>
                 );
               })}
             </div>
           </div>
+
+          {/* Summary strip */}
+          <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-2 border-t border-border pt-3 text-xs">
+            <div>
+              <div className="text-[10px] font-semibold uppercase text-muted-foreground">{tx('Busiest day', 'அதிக விற்பனை நாள்')}</div>
+              <div className="font-black text-foreground">
+                {peakIndex >= 0 ? `${weekdayLabels[peakIndex]} · ${formatCompactINR(weekdayTurnover[peakIndex])}` : '—'}
+              </div>
+            </div>
+            <div>
+              <div className="text-[10px] font-semibold uppercase text-muted-foreground">{tx('Bills', 'பில்கள்')}</div>
+              <div className="font-black text-foreground tabular-nums">{billCount.toLocaleString('en-IN')}</div>
+            </div>
+            <div>
+              <div className="text-[10px] font-semibold uppercase text-muted-foreground">{tx('Avg per bill', 'ஒரு பில் சராசரி')}</div>
+              <div className="font-black text-foreground tabular-nums">
+                {billCount ? `₹${Math.round(totalFloorTurnover / billCount).toLocaleString('en-IN')}` : '—'}
+              </div>
+            </div>
+            <div>
+              <div className="text-[10px] font-semibold uppercase text-muted-foreground">{tx('Avg per trading day', 'வியாபார நாள் சராசரி')}</div>
+              <div className="font-black text-foreground tabular-nums">
+                {tradingDates ? formatCompactINR(Math.round(totalFloorTurnover / tradingDates)) : '—'}
+                <span className="ml-1 text-[10px] font-medium text-muted-foreground">
+                  ({tx(`${tradingDates} days, ${activeDays}/7 weekdays`, `${tradingDates} நாள், ${activeDays}/7 கிழமை`)})
+                </span>
+              </div>
+            </div>
+          </div>
         </section>
 
         {/* Commodity mix */}
         <section className={`${card} lg:col-span-5 p-5 flex flex-col`}>
-          <h3 className="text-sm font-bold text-foreground">{tx('Commodity Mix', 'விளைபொருள் பங்கு')}</h3>
-          <p className="text-xs text-muted-foreground">
-            {tx('Share of quantity sold by commodity', 'விற்ற அளவில் விளைபொருள் வாரியான பங்கு')}
-          </p>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-foreground">{tx('Commodity Mix', 'விளைபொருள் பங்கு')}</h3>
+              <p className="text-xs text-muted-foreground">
+                {mixMetric === 'amount'
+                  ? tx('Share of sale value (₹) by commodity', 'விற்பனை மதிப்பில் (₹) விளைபொருள் வாரியான பங்கு')
+                  : tx('Share of quantity sold by commodity', 'விற்ற அளவில் விளைபொருள் வாரியான பங்கு')}
+              </p>
+            </div>
+            <div className="inline-flex rounded-lg bg-muted p-0.5 text-[11px] font-bold">
+              {([
+                ['amount', tx('₹ Value', '₹ மதிப்பு')],
+                ['qty', tx('Quantity', 'அளவு')],
+              ] as const).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setMixMetric(key)}
+                  className={`rounded-md px-2.5 py-1 cursor-pointer transition-all ${
+                    mixMetric === key ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
 
           {commodityMix.total === 0 ? (
             <div className="flex flex-1 items-center justify-center py-10 text-xs text-muted-foreground">
               {tx('No sales in this period yet', 'இக்காலத்தில் விற்பனை இல்லை')}
             </div>
           ) : (
-            <div className="mt-4 flex flex-1 flex-col sm:flex-row items-center gap-6">
-              <div className="relative size-40 shrink-0">
-                <svg viewBox="0 0 36 36" className="size-full -rotate-90">
-                  <circle cx="18" cy="18" r="15.915" fill="transparent" stroke="currentColor" strokeWidth="4" className="text-muted" />
-                  {commodityMix.slices.map(s => (
-                    <circle
-                      key={s.label}
-                      cx="18"
-                      cy="18"
-                      r="15.915"
-                      fill="transparent"
-                      stroke={s.color}
-                      strokeWidth="4"
-                      strokeDasharray={`${s.pct} ${100 - s.pct}`}
-                      strokeDashoffset={-s.offset}
-                    />
-                  ))}
-                </svg>
-                <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                  <span className="text-[10px] font-semibold uppercase text-muted-foreground">{tx('Units sold', 'விற்ற அலகுகள்')}</span>
-                  <span className="text-xl font-black text-foreground tabular-nums">{commodityMix.total.toLocaleString('en-IN')}</span>
+            <>
+              <div className="mt-4 flex flex-1 flex-col sm:flex-row items-center gap-5">
+                <div className="relative size-40 shrink-0">
+                  <svg viewBox="0 0 36 36" className="size-full -rotate-90">
+                    <circle cx="18" cy="18" r="15.915" fill="transparent" stroke="currentColor" strokeWidth="4" className="text-muted" />
+                    {commodityMix.slices.map(s => (
+                      <circle
+                        key={s.key}
+                        cx="18"
+                        cy="18"
+                        r="15.915"
+                        fill="transparent"
+                        stroke={s.color}
+                        strokeWidth="4"
+                        strokeDasharray={`${s.pct} ${100 - s.pct}`}
+                        strokeDashoffset={-s.offset}
+                      >
+                        <title>{`${s.label}: ₹${s.amount.toLocaleString('en-IN')} • ${s.qty} ${s.unit} • ${s.pct.toFixed(1)}%`}</title>
+                      </circle>
+                    ))}
+                  </svg>
+                  <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+                    {mixMetric === 'amount' ? (
+                      <>
+                        <span className="text-[10px] font-semibold uppercase text-muted-foreground">{tx('Sale value', 'விற்பனை மதிப்பு')}</span>
+                        <span className="text-xl font-black text-foreground tabular-nums">{formatCompactINR(commodityMix.totalAmount)}</span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="text-[10px] font-semibold uppercase text-muted-foreground">{tx('Units sold', 'விற்ற அலகுகள்')}</span>
+                        <span className="text-xl font-black text-foreground tabular-nums">{commodityMix.totalQty.toLocaleString('en-IN')}</span>
+                      </>
+                    )}
+                    <span className="text-[10px] text-muted-foreground">
+                      {commodityMix.slices.length} {tx('items', 'பொருட்கள்')}
+                    </span>
+                  </div>
                 </div>
-              </div>
 
-              <ul className="w-full flex-1 min-w-0 space-y-2.5">
-                {commodityMix.slices.map(s => (
-                  <li key={s.label} className="text-xs">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="flex min-w-0 items-center gap-2 font-semibold text-foreground">
-                        <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: s.color }} />
-                        <span className="truncate">{s.label}</span>
-                      </span>
-                      <span className="font-bold tabular-nums text-muted-foreground">{Math.round(s.pct)}%</span>
-                    </div>
-                    <div className="mt-1 h-1.5 rounded-full bg-muted overflow-hidden">
-                      <div className="h-full rounded-full" style={{ width: `${s.pct}%`, backgroundColor: s.color }} />
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </div>
+                <ul className="w-full flex-1 min-w-0 space-y-2.5">
+                  {commodityMix.slices.map(s => (
+                    <li key={s.key} className="text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="flex min-w-0 items-center gap-2 font-semibold text-foreground">
+                          <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: s.color }} />
+                          <span className="truncate" title={s.label}>{s.label}</span>
+                        </span>
+                        <span className="font-bold tabular-nums text-foreground">{s.pct < 1 && s.pct > 0 ? '<1' : Math.round(s.pct)}%</span>
+                      </div>
+                      <div className="mt-1 h-1.5 rounded-full bg-muted overflow-hidden">
+                        <div className="h-full rounded-full" style={{ width: `${s.pct}%`, backgroundColor: s.color }} />
+                      </div>
+                      <div className="mt-0.5 flex justify-between text-[10px] text-muted-foreground tabular-nums">
+                        <span>
+                          {s.qty.toLocaleString('en-IN')} {s.unit} • {s.bills} {tx('bills', 'பில்')}
+                        </span>
+                        <span className="font-semibold">₹{s.amount.toLocaleString('en-IN')}</span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              {mixMetric === 'qty' && commodityMix.mixedUnits && (
+                <p className="mt-3 text-[10px] text-amber-700 dark:text-amber-400">
+                  {tx(
+                    'Note: quantities are in different units (bunch, bundle, crate…). Use ₹ Value for a like-for-like share.',
+                    'குறிப்பு: அளவுகள் வெவ்வேறு அலகுகளில் உள்ளன (தார், கட்டு, கூடை…). சமமான ஒப்பீட்டிற்கு ₹ மதிப்பைப் பயன்படுத்தவும்.'
+                  )}
+                </p>
+              )}
+            </>
           )}
         </section>
       </div>

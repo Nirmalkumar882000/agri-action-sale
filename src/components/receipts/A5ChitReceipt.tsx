@@ -1,6 +1,7 @@
 import React from 'react';
 import { AuctionTransaction, MandiProfile } from '../../types';
 import { Printer, X } from 'lucide-react';
+import { getInvoiceSettings, invoicePhones, invoiceStatutoryLine } from '../../utils/invoiceSettings';
 
 interface A5ChitReceiptProps {
   transaction: AuctionTransaction;
@@ -9,6 +10,8 @@ interface A5ChitReceiptProps {
 }
 
 export const A5ChitReceipt: React.FC<A5ChitReceiptProps> = ({ transaction, profile, onClose }) => {
+  const inv = getInvoiceSettings(profile);
+  const contactLine = [invoicePhones(inv) ? `Phone: ${invoicePhones(inv)}` : '', invoiceStatutoryLine(inv), inv.showEmail ? inv.email : ''].filter(Boolean).join(' • ');
   const handlePrint = () => {
     window.print();
   };
@@ -54,16 +57,16 @@ export const A5ChitReceipt: React.FC<A5ChitReceiptProps> = ({ transaction, profi
           {/* Header */}
           <div className="text-center pb-3 border-b-2 border-dashed border-slate-400 space-y-1">
             <h2 className="font-extrabold text-lg tracking-wider uppercase text-slate-900">
-              {profile.shopName}
+              {inv.title}
             </h2>
             <p className="text-xs font-semibold font-tamil text-slate-700">
-              {profile.shopNameTamil}
+              {inv.titleTamil}
             </p>
             <p className="text-[10px] text-slate-600 leading-snug">
-              {profile.address}
+              {inv.address}
             </p>
             <p className="text-[10px] text-slate-600">
-              Phone: {profile.phone} • Lic: {profile.mandiLicenseNo}
+              {contactLine}
             </p>
             <div className="inline-block px-3 py-0.5 bg-slate-100 rounded-sm text-[11px] font-bold tracking-widest mt-1">
               ** AUCTION SALE CHIT / விற்பனை சிட்டு **
@@ -156,7 +159,8 @@ export const A5ChitReceipt: React.FC<A5ChitReceiptProps> = ({ transaction, profi
             </span>
           </div>
 
-          {/* Signatures */}
+          {/* Signatures (Profile → Invoice & Bill Settings) */}
+          {inv.showSignatures && (
           <div className="pt-6 pb-1 flex justify-between text-[10px] text-slate-500 font-sans">
             <div className="text-center">
               <div className="w-24 border-b border-slate-400 mb-1"></div>
@@ -164,12 +168,13 @@ export const A5ChitReceipt: React.FC<A5ChitReceiptProps> = ({ transaction, profi
             </div>
             <div className="text-center">
               <div className="w-28 border-b border-slate-400 mb-1"></div>
-              <span>For {profile.shopName}</span>
+              <span>For {inv.title}</span>
             </div>
           </div>
+          )}
 
           <div className="text-center text-[9px] text-slate-400 pt-2 border-t border-dotted border-slate-300 mt-2">
-            Computer Generated Mandi Sale Chit • Gate Pass Authorized
+            {inv.footerNote || 'Computer Generated Mandi Sale Chit'}{inv.footerNoteTamil ? ` • ${inv.footerNoteTamil}` : ''}
           </div>
         </div>
       </div>

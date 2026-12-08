@@ -26,6 +26,8 @@ import {
   Filter,
   Check,
   RefreshCw,
+  Pencil,
+  Undo2,
 } from 'lucide-react';
 import { KvsA5Receipt } from '../components/receipts/KvsA5Receipt';
 import { PosThermalReceipt } from '../components/receipts/PosThermalReceipt';
@@ -52,6 +54,8 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
     addBuyer,
     addInwardLot,
     completeFloorAuctionLot,
+    updateFloorAuctionTransaction,
+    revertFloorAuctionTransaction,
   } = useApp();
 
   // View state: 'products' (Image 2) or 'auction' (Images 3 & 5)
@@ -82,6 +86,10 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
   // Last sale per lot, shown as an inline confirmation instead of opening the bill popup.
   const [lastSale, setLastSale] = useState<{ [lotId: string]: AuctionTransaction }>({});
   const [receiptFormat, setReceiptFormat] = useState<'a5' | 'pos'>('a5');
+
+  // Inline edit of a completed bill
+  const [editingTxnId, setEditingTxnId] = useState<string | null>(null);
+  const [editForm, setEditForm] = useState<{ qty: number; amount: number; buyerId: string }>({ qty: 0, amount: 0, buyerId: '' });
 
   // Quick Action Modals
   const [showAddSellerModal, setShowAddSellerModal] = useState(false);
@@ -389,6 +397,64 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
 
     // Stay on Pending while stock is left; move to Completed once the lot is fully sold.
     setLotSubTab(prev => ({ ...prev, [lot.id]: remaining > 0 ? 'pending' : 'completed' }));
+  };
+
+  const startEditTxn = (txn: AuctionTransaction) => {
+    setEditingTxnId(txn.id);
+    setEditForm({ qty: txn.quantity, amount: txn.grossAmount, buyerId: txn.buyerId });
+  };
+
+  const handleSaveTxnEdit = (txn: AuctionTransaction) => {
+    const lot = lots.find(l => l.id === txn.lotId);
+    const maxQty = lot ? lot.availableQuantity + txn.quantity : Infinity;
+    const qty = Number(editForm.qty);
+    const amount = Number(editForm.amount);
+    const buyer = buyers.find(b => b.id === editForm.buyerId);
+    if (!buyer) {
+      alert(tx('Please select a trader.', 'வியாபாரியைத் தேர்ந்தெடுக்கவும்.'));
+      return;
+    }
+    if (isNaN(qty) || qty <= 0 || qty > maxQty) {
+      alert(tx(`Please enter a valid quantity (1 to ${maxQty}).`, `சரியான அளவை உள்ளிடவும் (1 முதல் ${maxQty} வரை).`));
+      return;
+    }
+    if (isNaN(amount) || amount <= 0) {
+      alert(tx('Please enter the total sale price.', 'மொத்த விற்பனை விலையை உள்ளிடவும்.'));
+      return;
+    }
+    const updated = updateFloorAuctionTransaction(txn.id, { quantity: qty, totalAmount: amount, buyer });
+    if (!updated) return;
+    setEditingTxnId(null);
+    if (lot) {
+      setLastSale(prev => ({ ...prev, [lot.id]: updated }));
+      // Reducing the qty frees stock, so the seller goes back to the pending queue.
+      if (lot.availableQuantity + txn.quantity - qty > 0) {
+        setAuctionSellerTab('pending');
+        setLotSubTab(prev => ({ ...prev, [lot.id]: 'pending' }));
+      }
+    }
+  };
+
+  const handleReturnToPending = (txn: AuctionTransaction) => {
+    const ok = window.confirm(
+      tx(
+        `Cancel Bill #${txn.billNumber} and return ${txn.quantity} ${txn.unit} to pending auction?`,
+        `பில் #${txn.billNumber} ரத்து செய்து ${txn.quantity} ${txn.unit} நிலுவை ஏலத்திற்கு திருப்பவா?`
+      )
+    );
+    if (!ok) return;
+    if (!revertFloorAuctionTransaction(txn.id)) return;
+    setEditingTxnId(null);
+    setLastSale(prev => {
+      const next = { ...prev };
+      if (next[txn.lotId]?.id === txn.id) delete next[txn.lotId];
+      return next;
+    });
+    // Stock is back on the lot: show this seller under Pending and open the calling form.
+    setSelectedSellerId(txn.sellerId);
+    setAuctionSellerTab('pending');
+    setExpandedLotId(txn.lotId);
+    setLotSubTab(prev => ({ ...prev, [txn.lotId]: 'pending' }));
   };
 
   return (
@@ -911,7 +977,9 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
                     ) : (
                       activeSellerLots.map((lot: InwardLot) => {
                         const isExpanded = expandedLotId === lot.id;
-                        const activeSubTab = lotSubTab[lot.id] || (lot.availableQuantity > 0 ? 'pending' : 'completed');
+                        const isSoldOut = lot.availableQuantity <= 0;
+                        // A sold-out lot has nothing pending, so it only shows its completed bills.
+                        const activeSubTab = isSoldOut ? 'completed' : lotSubTab[lot.id] || 'pending';
                         const { qty, rate, buyerId } = getBiddingValues(lot);
                         const grossTotal = Number(rate) || 0;
                         const perUnit = qty > 0 ? grossTotal / qty : 0;
@@ -972,6 +1040,7 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
                               <div className="p-4 pt-1 border-t border-slate-100 dark:border-slate-800 space-y-3.5 bg-slate-50/50 dark:bg-slate-950/40">
                                 {/* Sub-Tabs: Pending | Completed */}
                                 <div className="flex border-b border-slate-200 dark:border-slate-800 text-xs font-bold">
+                                  {!isSoldOut && (
                                   <button
                                     type="button"
                                     onClick={() => setLotSubTab(prev => ({ ...prev, [lot.id]: 'pending' }))}
@@ -981,8 +1050,9 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
                                         : 'border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
                                     }`}
                                   >
-                                    {tx('Pending', 'நிலுவை')} ({lot.availableQuantity > 0 ? 1 : 0})
+                                    {tx('Pending', 'நிலுவை')} (1)
                                   </button>
+                                  )}
                                   <button
                                     type="button"
                                     onClick={() => setLotSubTab(prev => ({ ...prev, [lot.id]: 'completed' }))}
@@ -1212,7 +1282,86 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
                                         {tx('No sales completed for this produce yet.', 'இந்தப் பொருளுக்கு இதுவரை விற்பனை எதுவும் முடியவில்லை.')}
                                       </div>
                                     ) : (
-                                      lotTransactions.map(txn => (
+                                      lotTransactions.map(txn => {
+                                        if (editingTxnId === txn.id) {
+                                          const txnLot = lots.find(l => l.id === txn.lotId);
+                                          const maxQty = txnLot ? txnLot.availableQuantity + txn.quantity : undefined;
+                                          return (
+                                            <div
+                                              key={txn.id}
+                                              className="p-3 rounded-xl border-2 border-amber-300 dark:border-amber-700 bg-amber-50/60 dark:bg-amber-950/20 text-xs space-y-2"
+                                            >
+                                              <div className="flex items-center gap-2">
+                                                <span className="font-mono font-bold text-slate-900 dark:text-white">
+                                                  {tx('Edit Bill', 'பில் திருத்து')} #{txn.billNumber}
+                                                </span>
+                                                <span className="text-[10px] text-slate-400 font-mono">{txn.time}</span>
+                                              </div>
+                                              <div className="grid grid-cols-1 md:grid-cols-12 gap-2 items-end">
+                                                <div className="md:col-span-3 space-y-1">
+                                                  <div className="flex justify-between font-bold text-slate-700 dark:text-slate-300">
+                                                    <span>{tx('Qty', 'அளவு')} ({lu(txn.unit)})</span>
+                                                    {maxQty !== undefined && (
+                                                      <span className="text-[10px] text-emerald-600 font-mono">{tx('Max', 'அதிகபட்சம்')}: {maxQty}</span>
+                                                    )}
+                                                  </div>
+                                                  <input
+                                                    type="number"
+                                                    min={1}
+                                                    max={maxQty}
+                                                    value={editForm.qty || ''}
+                                                    onChange={e => setEditForm(f => ({ ...f, qty: Number(e.target.value) }))}
+                                                    onKeyDown={e => e.key === 'Enter' && handleSaveTxnEdit(txn)}
+                                                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-mono font-bold focus:outline-hidden focus:border-amber-500"
+                                                  />
+                                                </div>
+                                                <div className="md:col-span-5 space-y-1">
+                                                  <div className="font-bold text-slate-700 dark:text-slate-300">{tx('Buyer Name', 'வியாபாரி பெயர்')}</div>
+                                                  <select
+                                                    value={editForm.buyerId}
+                                                    onChange={e => setEditForm(f => ({ ...f, buyerId: e.target.value }))}
+                                                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-bold focus:outline-hidden focus:border-amber-500 cursor-pointer"
+                                                  >
+                                                    {buyers.map(b => (
+                                                      <option key={b.id} value={b.id}>
+                                                        [{b.paddleNumber}] {pick(b.tradeName, b.tradeNameTamil)} ({b.name})
+                                                      </option>
+                                                    ))}
+                                                  </select>
+                                                </div>
+                                                <div className="md:col-span-4 space-y-1">
+                                                  <div className="font-bold text-slate-700 dark:text-slate-300">{tx('Total Price (₹)', 'மொத்த விலை (₹)')}</div>
+                                                  <input
+                                                    type="number"
+                                                    min={1}
+                                                    value={editForm.amount || ''}
+                                                    onChange={e => setEditForm(f => ({ ...f, amount: Number(e.target.value) }))}
+                                                    onKeyDown={e => e.key === 'Enter' && handleSaveTxnEdit(txn)}
+                                                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 font-mono font-black focus:outline-hidden focus:border-amber-500"
+                                                  />
+                                                </div>
+                                              </div>
+                                              <div className="flex items-center justify-end gap-2 pt-1">
+                                                <button
+                                                  type="button"
+                                                  onClick={() => setEditingTxnId(null)}
+                                                  className="px-3 py-1.5 rounded-lg text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 font-bold cursor-pointer"
+                                                >
+                                                  {tx('Cancel', 'ரத்து')}
+                                                </button>
+                                                <button
+                                                  type="button"
+                                                  onClick={() => handleSaveTxnEdit(txn)}
+                                                  className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-black flex items-center gap-1 cursor-pointer"
+                                                >
+                                                  <Check className="w-3.5 h-3.5" />
+                                                  {tx('Save Changes', 'மாற்றங்களைச் சேமி')}
+                                                </button>
+                                              </div>
+                                            </div>
+                                          );
+                                        }
+                                        return (
                                         <div
                                           key={txn.id}
                                           className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 flex items-center justify-between text-xs"
@@ -1254,10 +1403,33 @@ export const OfflineAuctionView: React.FC<OfflineAuctionViewProps> = ({ onNaviga
                                               >
                                                 A5
                                               </button>
+                                              {txn.type === 'ManualFloor' && (
+                                                <>
+                                                  <button
+                                                    type="button"
+                                                    onClick={() => startEditTxn(txn)}
+                                                    title={tx('Edit bill', 'பில் திருத்து')}
+                                                    className="px-2 py-1 rounded-md bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/60 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-300 text-[10px] font-bold border border-amber-300 dark:border-amber-800 flex items-center gap-1 cursor-pointer"
+                                                  >
+                                                    <Pencil className="w-3 h-3" />
+                                                    {tx('Edit', 'திருத்து')}
+                                                  </button>
+                                                  <button
+                                                    type="button"
+                                                    onClick={() => handleReturnToPending(txn)}
+                                                    title={tx('Cancel bill & return qty to pending', 'பில் ரத்து செய்து நிலுவைக்கு திருப்பு')}
+                                                    className="px-2 py-1 rounded-md bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/60 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 text-[10px] font-bold border border-rose-300 dark:border-rose-800 flex items-center gap-1 cursor-pointer"
+                                                  >
+                                                    <Undo2 className="w-3 h-3" />
+                                                    {tx('Return to Pending', 'நிலுவைக்கு திருப்பு')}
+                                                  </button>
+                                                </>
+                                              )}
                                             </div>
                                           </div>
                                         </div>
-                                      ))
+                                        );
+                                      })
                                     )}
                                   </div>
                                 )}

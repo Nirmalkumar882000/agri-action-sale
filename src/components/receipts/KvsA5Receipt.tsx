@@ -1,6 +1,7 @@
 import React from 'react';
 import { AuctionTransaction, MandiProfile } from '../../types';
 import { Printer, X } from 'lucide-react';
+import { getInvoiceSettings, invoicePhones, invoiceStatutoryLine } from '../../utils/invoiceSettings';
 
 interface KvsA5ReceiptProps {
   transaction: AuctionTransaction;
@@ -24,6 +25,8 @@ const getTamilUnit = (itemType?: string, unit?: string) => {
 };
 
 export const KvsA5Receipt: React.FC<KvsA5ReceiptProps> = ({ transaction, profile, onClose, onSwitchFormat }) => {
+  const inv = getInvoiceSettings(profile);
+  const statutory = invoiceStatutoryLine(inv);
   return (
     <div className="fixed inset-0 z-[9999] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
       <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-[155mm] max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
@@ -31,7 +34,7 @@ export const KvsA5Receipt: React.FC<KvsA5ReceiptProps> = ({ transaction, profile
         <div className="no-print p-3 bg-slate-900 text-white flex items-center justify-between border-b border-slate-800 shrink-0">
           <div className="flex items-center gap-2">
             <span className="text-xs font-bold uppercase tracking-wider text-amber-400">
-              KVS A5 Sheet / விற்பனை சீட்டு
+              {inv.logoText} A5 Sheet / விற்பனை சீட்டு
             </span>
             <span className="text-xs font-mono bg-slate-800 px-2 py-0.5 rounded-sm">
               #{transaction.billNumber}
@@ -70,26 +73,39 @@ export const KvsA5Receipt: React.FC<KvsA5ReceiptProps> = ({ transaction, profile
         <div className="overflow-y-auto overflow-x-auto p-2.5 sm:p-6 bg-white font-mono text-black leading-tight print-chit-container">
           <div className="border-[1.5px] border-black p-4 space-y-2">
             {/* Top Phone */}
-            <div className="text-right text-[12px] font-bold">
-              Ph: {profile.phone.split('/')[0].trim()}
-            </div>
-
-            {/* KVS Badge Logo */}
-            <div className="text-center">
-              <div className="inline-block border-[2.5px] border-black rounded-xs shadow-[4px_4px_0px_#000] px-6 py-1 bg-white">
-                <h1 className="text-2xl font-black tracking-widest leading-none">
-                  KVS
-                </h1>
+            {invoicePhones(inv) && (
+              <div className="text-right text-[12px] font-bold">
+                Ph: {invoicePhones(inv)}
               </div>
-            </div>
+            )}
+
+            {/* Badge Logo */}
+            {inv.logoText && (
+              <div className="text-center">
+                <div className="inline-block border-[2.5px] border-black rounded-xs shadow-[4px_4px_0px_#000] px-6 py-1 bg-white">
+                  <h1 className="text-2xl font-black tracking-widest leading-none">
+                    {inv.logoText}
+                  </h1>
+                </div>
+              </div>
+            )}
 
             {/* Tamil Business Details */}
-            <div className="text-center font-tamil text-[13px] font-extrabold leading-snug">
-              {profile.taglineTamil}
-            </div>
-            <div className="text-center font-tamil text-[12px] font-bold text-slate-800">
-              {profile.marketLocationTamil}
-            </div>
+            {(inv.descriptionTamil || inv.description) && (
+              <div className="text-center font-tamil text-[13px] font-extrabold leading-snug">
+                {inv.descriptionTamil || inv.description}
+              </div>
+            )}
+            {(inv.addressTamil || inv.address) && (
+              <div className="text-center font-tamil text-[12px] font-bold text-slate-800">
+                {inv.addressTamil || inv.address}
+              </div>
+            )}
+            {(statutory || (inv.showEmail && inv.email)) && (
+              <div className="text-center text-[10px] text-slate-700">
+                {[statutory, inv.showEmail ? inv.email : ''].filter(Boolean).join(' • ')}
+              </div>
+            )}
 
             {/* Bill No & Date */}
             <div className="flex justify-between text-[13px] font-bold pt-1">
@@ -200,17 +216,24 @@ export const KvsA5Receipt: React.FC<KvsA5ReceiptProps> = ({ transaction, profile
               </span>
             </div>
 
-            {/* Signatures */}
-            <div className="pt-4 flex justify-between text-[11px] font-sans text-slate-700">
-              <div className="text-center">
-                <div className="w-24 border-b border-black mb-1"></div>
-                <span>Buyer Sign</span>
+            {inv.showSignatures && (
+              <div className="pt-4 flex justify-between text-[11px] font-sans text-slate-700">
+                <div className="text-center">
+                  <div className="w-24 border-b border-black mb-1"></div>
+                  <span>Buyer Sign</span>
+                </div>
+                <div className="text-center">
+                  <div className="w-28 border-b border-black mb-1"></div>
+                  <span>For {inv.title}</span>
+                </div>
               </div>
-              <div className="text-center">
-                <div className="w-28 border-b border-black mb-1"></div>
-                <span>For KVS Traders</span>
+            )}
+
+            {(inv.footerNoteTamil || inv.footerNote) && (
+              <div className="text-center text-[10px] font-tamil text-slate-600 pt-1">
+                {inv.footerNoteTamil || inv.footerNote}
               </div>
-            </div>
+            )}
           </div>
         </div>
       </div>

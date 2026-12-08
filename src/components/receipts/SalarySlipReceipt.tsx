@@ -1,6 +1,7 @@
 import React from 'react';
 import { PayrollRecord, MandiProfile, Employee } from '../../types';
 import { Printer, X } from 'lucide-react';
+import { getInvoiceSettings, invoicePhones, invoiceStatutoryLine } from '../../utils/invoiceSettings';
 
 interface SalarySlipReceiptProps {
   payroll: PayrollRecord;
@@ -15,6 +16,8 @@ export const SalarySlipReceipt: React.FC<SalarySlipReceiptProps> = ({
   profile,
   onClose,
 }) => {
+  const inv = getInvoiceSettings(profile);
+  const contactLine = [invoicePhones(inv) ? `Phone: ${invoicePhones(inv)}` : '', invoiceStatutoryLine(inv), inv.showEmail ? inv.email : ''].filter(Boolean).join(' • ');
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
       <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
@@ -47,12 +50,13 @@ export const SalarySlipReceipt: React.FC<SalarySlipReceiptProps> = ({
           {/* Header */}
           <div className="text-center pb-3 border-b-2 border-slate-800 space-y-1">
             <h2 className="font-extrabold text-lg tracking-wider uppercase text-slate-900">
-              {profile.shopName}
+              {inv.title}
             </h2>
             <p className="text-xs font-semibold font-tamil text-slate-800">
-              {profile.shopNameTamil}
+              {inv.titleTamil}
             </p>
-            <p className="text-[10px] text-slate-600">{profile.address}</p>
+            <p className="text-[10px] text-slate-600">{inv.address}</p>
+            {contactLine && <p className="text-[10px] text-slate-600">{contactLine}</p>}
             <div className="inline-block px-3 py-0.5 bg-slate-100 rounded-sm text-[11px] font-bold tracking-widest mt-1">
               ** SALARY DISBURSEMENT SLIP / சம்பள சீட்டு ({payroll.payrollMonth}) **
             </div>
@@ -157,7 +161,7 @@ export const SalarySlipReceipt: React.FC<SalarySlipReceiptProps> = ({
             </div>
             <div className="text-center">
               <div className="w-32 border-b border-slate-400 mb-1"></div>
-              <span>For {profile.shopName}<br />(Authorized Sign)</span>
+              <span>For {inv.title}<br />(Authorized Sign)</span>
             </div>
           </div>
         </div>

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { MandiProfile } from '../types';
+import { MandiProfile, InvoiceSettings } from '../types';
+import { getInvoiceSettings, invoicePhones, invoiceStatutoryLine } from '../utils/invoiceSettings';
 import {
   Store,
   Building2,
@@ -23,6 +24,7 @@ import {
   CreditCard,
   Check,
   Copy,
+  Receipt,
 } from 'lucide-react';
 
 interface ProfileViewProps {
@@ -32,10 +34,20 @@ interface ProfileViewProps {
 export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
   const { profile, updateProfile, activeBranch, setActiveBranch, language, t, tx, addNotification } = useApp();
 
-  const [formData, setFormData] = useState<MandiProfile>({ ...profile });
+  const [formData, setFormData] = useState<MandiProfile>({ ...profile, invoice: getInvoiceSettings(profile) });
   const [newBranchInput, setNewBranchInput] = useState('');
   const [saveSuccess, setSaveSuccess] = useState(false);
-  const [activeProfileTab, setActiveProfileTab] = useState<'identity' | 'licensing' | 'tariff' | 'sheds-bank'>('identity');
+  const [activeProfileTab, setActiveProfileTab] = useState<'identity' | 'licensing' | 'tariff' | 'sheds-bank' | 'invoice'>('identity');
+
+  // Invoice & Bill print settings (always fully resolved, falls back to business identity)
+  const inv = getInvoiceSettings(formData);
+  const setInv = <K extends keyof InvoiceSettings>(key: K, value: InvoiceSettings[K]) =>
+    setFormData(prev => ({ ...prev, invoice: { ...getInvoiceSettings(prev), [key]: value } }));
+  const copyIdentityToInvoice = () =>
+    setFormData(prev => ({
+      ...prev,
+      invoice: getInvoiceSettings({ ...prev, invoice: { showAltPhone: inv.showAltPhone, showEmail: inv.showEmail, showGstin: inv.showGstin, showLicense: inv.showLicense, showSignatures: inv.showSignatures } }),
+    }));
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   // Bank & UPI Settlement settings (stored in Mandi profile or local extension)
@@ -133,6 +145,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
       );
     }
   };
+
+  const inputCls =
+    'w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-emerald-500 focus:outline-hidden';
 
   // Tariff calculation preview
   const testGross = testQuantity * testRate;
@@ -279,6 +294,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
           { key: 'licensing', labelEn: 'Licensing & Tax', labelTa: 'உரிமம் & வரி' },
           { key: 'tariff', labelEn: 'Tariff & Deductions', labelTa: 'கமிஷன் & கூலி' },
           { key: 'sheds-bank', labelEn: 'Sheds & Banking', labelTa: 'மேடைகள் & வங்கி' },
+          { key: 'invoice', labelEn: 'Invoice & Bill Settings', labelTa: 'பில் & விலைப்பட்டியல் அமைப்பு' },
         ].map(tab => (
           <button
             key={tab.key}
@@ -752,10 +768,299 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ onNavigate }) => {
           </div>
           </>
           )}
+
+          {/* Card: Invoice & Bill print settings (used by POS, A5, A4, Patti, vouchers, reports) */}
+          {activeProfileTab === 'invoice' && (
+          <div className="bg-white dark:bg-slate-900 p-5 sm:p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+              <div className="flex items-center gap-2">
+                <Receipt className="w-5 h-5 text-emerald-700 dark:text-emerald-400" />
+                <div>
+                  <h2 className="font-extrabold text-sm sm:text-base text-slate-900 dark:text-white">
+                    {tx('Invoice & Bill Print Settings', 'பில் & விலைப்பட்டியல் அச்சு அமைப்புகள்')}
+                  </h2>
+                  <p className="text-[11px] text-slate-400">
+                    {tx('Shown on POS slips, A5 sheets, A4 invoices, farmer patti, vouchers and report PDFs.', 'POS சீட்டு, A5 தாள், A4 விலைப்பட்டியல், விவசாயி பட்டி, ரசீதுகள் மற்றும் அறிக்கைகளில் காட்டப்படும்.')}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={copyIdentityToInvoice}
+                className="px-3 py-1.5 rounded-xl text-[11px] font-bold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                {tx('Copy from Business Identity', 'வர்த்தக அடையாளத்திலிருந்து நகலெடு')}
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+              <div className="sm:col-span-2 pt-2 text-[11px] font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-400">{tx('Header / Title', 'தலைப்பு')}</div>
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">{tx('Logo Badge Text (A5 box)', 'லோகோ எழுத்து (A5 பெட்டி)')}</label>
+                  <input
+                    type="text"
+                    value={inv.logoText}
+                    onChange={e => setInv('logoText', e.target.value)}
+                    className={`${inputCls} font-black tracking-widest uppercase`}
+                    placeholder="KVS"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">{tx('Town / City (report header)', 'ஊர் (அறிக்கை தலைப்பு)')}</label>
+                  <input
+                    type="text"
+                    value={inv.city}
+                    onChange={e => setInv('city', e.target.value)}
+                    className={`${inputCls}`}
+                    placeholder="Tirunelveli"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">{tx('Bill Title (English)', 'பில் தலைப்பு (ஆங்கிலம்)')}</label>
+                  <input
+                    type="text"
+                    value={inv.title}
+                    onChange={e => setInv('title', e.target.value)}
+                    className={`${inputCls} font-bold`}
+                    placeholder="KVS TRADERS"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">{tx('Bill Title (Tamil)', 'பில் தலைப்பு (தமிழ்)')}</label>
+                  <input
+                    type="text"
+                    value={inv.titleTamil}
+                    onChange={e => setInv('titleTamil', e.target.value)}
+                    className={`${inputCls} font-bold font-tamil`}
+                    placeholder="கேவிஎஸ் டிரேடர்ஸ்"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">{tx('Description (English)', 'விவரம் (ஆங்கிலம்)')}</label>
+                  <input
+                    type="text"
+                    value={inv.description}
+                    onChange={e => setInv('description', e.target.value)}
+                    className={`${inputCls}`}
+                    placeholder="Banana & Leaf Commission Trade"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">{tx('Description (Tamil)', 'விவரம் (தமிழ்)')}</label>
+                  <input
+                    type="text"
+                    value={inv.descriptionTamil}
+                    onChange={e => setInv('descriptionTamil', e.target.value)}
+                    className={`${inputCls} font-tamil`}
+                    placeholder="வாழைக்காய், இலை கமிஷன் வியாபாரம்"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">{tx('Address Line (English)', 'முகவரி (ஆங்கிலம்)')}</label>
+                  <input
+                    type="text"
+                    value={inv.address}
+                    onChange={e => setInv('address', e.target.value)}
+                    className={`${inputCls}`}
+                    placeholder="Nayinarkulam Market, Tirunelveli"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">{tx('Address Line (Tamil)', 'முகவரி (தமிழ்)')}</label>
+                  <input
+                    type="text"
+                    value={inv.addressTamil}
+                    onChange={e => setInv('addressTamil', e.target.value)}
+                    className={`${inputCls} font-tamil`}
+                    placeholder="நயினார்குளம் மார்க்கெட், திருநெல்வேலி"
+                  />
+                </div>
+              <div className="sm:col-span-2 pt-2 text-[11px] font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-400">{tx('Contact & Statutory', 'தொடர்பு & சட்ட விவரம்')}</div>
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">{tx('Phone Number', 'தொலைபேசி எண்')}</label>
+                  <input
+                    type="text"
+                    value={inv.phone}
+                    onChange={e => setInv('phone', e.target.value)}
+                    className={`${inputCls} font-mono`}
+                    placeholder="0462-2332710"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">{tx('Alternate Phone', 'மாற்று எண்')}</label>
+                  <input
+                    type="text"
+                    value={inv.altPhone}
+                    onChange={e => setInv('altPhone', e.target.value)}
+                    className={`${inputCls} font-mono`}
+                    placeholder="94431 82910"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">{tx('Email', 'மின்னஞ்சல்')}</label>
+                  <input
+                    type="text"
+                    value={inv.email}
+                    onChange={e => setInv('email', e.target.value)}
+                    className={`${inputCls}`}
+                    placeholder="kvs@example.com"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">{tx('GSTIN', 'ஜிஎஸ்டி எண்')}</label>
+                  <input
+                    type="text"
+                    value={inv.gstin}
+                    onChange={e => setInv('gstin', e.target.value)}
+                    className={`${inputCls} font-mono uppercase`}
+                    placeholder="33AAACK8921K1ZM"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">{tx('Mandi License No.', 'மண்டி உரிம எண்')}</label>
+                  <input
+                    type="text"
+                    value={inv.licenseNo}
+                    onChange={e => setInv('licenseNo', e.target.value)}
+                    className={`${inputCls} font-mono`}
+                    placeholder="TNV-MND-BNN-2024-54"
+                  />
+                </div>
+              <div className="sm:col-span-2 grid grid-cols-2 md:grid-cols-4 gap-2">
+                <label className="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800">
+                  <input type="checkbox" checked={inv.showAltPhone} onChange={e => setInv('showAltPhone', e.target.checked)} className="w-4 h-4 accent-emerald-600" />
+                  <span className="font-bold text-slate-700 dark:text-slate-300">{tx('Show Alt. Phone', 'மாற்று எண் காட்டு')}</span>
+                </label>
+                <label className="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800">
+                  <input type="checkbox" checked={inv.showEmail} onChange={e => setInv('showEmail', e.target.checked)} className="w-4 h-4 accent-emerald-600" />
+                  <span className="font-bold text-slate-700 dark:text-slate-300">{tx('Show Email', 'மின்னஞ்சல் காட்டு')}</span>
+                </label>
+                <label className="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800">
+                  <input type="checkbox" checked={inv.showGstin} onChange={e => setInv('showGstin', e.target.checked)} className="w-4 h-4 accent-emerald-600" />
+                  <span className="font-bold text-slate-700 dark:text-slate-300">{tx('Show GSTIN', 'GSTIN காட்டு')}</span>
+                </label>
+                <label className="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800">
+                  <input type="checkbox" checked={inv.showLicense} onChange={e => setInv('showLicense', e.target.checked)} className="w-4 h-4 accent-emerald-600" />
+                  <span className="font-bold text-slate-700 dark:text-slate-300">{tx('Show License', 'உரிமம் காட்டு')}</span>
+                </label>
+              </div>
+              <div className="sm:col-span-2 pt-2 text-[11px] font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-400">{tx('Bill Text & Footer', 'பில் வாசகம் & அடிக்குறிப்பு')}</div>
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">{tx('POS Slip Heading', 'POS சீட்டு தலைப்பு')}</label>
+                  <input
+                    type="text"
+                    value={inv.posSlipHeading}
+                    onChange={e => setInv('posSlipHeading', e.target.value)}
+                    className={`${inputCls}`}
+                    placeholder="** POS SALE SLIP / மண்டி சீட்டு **"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">{tx('A4 Invoice Heading', 'A4 விலைப்பட்டியல் தலைப்பு')}</label>
+                  <input
+                    type="text"
+                    value={inv.a4InvoiceHeading}
+                    onChange={e => setInv('a4InvoiceHeading', e.target.value)}
+                    className={`${inputCls}`}
+                    placeholder="Tax Invoice / Chit"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">{tx('Footer Note (English)', 'அடிக்குறிப்பு (ஆங்கிலம்)')}</label>
+                  <input
+                    type="text"
+                    value={inv.footerNote}
+                    onChange={e => setInv('footerNote', e.target.value)}
+                    className={`${inputCls}`}
+                    placeholder="Thank You! Visit Again."
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">{tx('Footer Note (Tamil)', 'அடிக்குறிப்பு (தமிழ்)')}</label>
+                  <input
+                    type="text"
+                    value={inv.footerNoteTamil}
+                    onChange={e => setInv('footerNoteTamil', e.target.value)}
+                    className={`${inputCls} font-tamil`}
+                    placeholder="நன்றி! மீண்டும் வருக."
+                  />
+                </div>
+              <div className="sm:col-span-2">
+                <label className="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800">
+                  <input type="checkbox" checked={inv.showSignatures} onChange={e => setInv('showSignatures', e.target.checked)} className="w-4 h-4 accent-emerald-600" />
+                  <span className="font-bold text-slate-700 dark:text-slate-300">{tx('Show signature lines (Buyer Sign / For firm) on sale bills', 'விற்பனை பில்களில் கையொப்ப வரிகளைக் காட்டு')}</span>
+                </label>
+              </div>
+              <p className="sm:col-span-2 text-[11px] text-slate-400">
+                {tx('Leave a field empty to hide that line on the bill. Click "Save Changes" at the top to apply.', 'பில்லில் ஒரு வரியை மறைக்க அந்த புலத்தை காலியாக விடவும். பயன்படுத்த மேலே உள்ள "சேமிக்கவும்" அழுத்தவும்.')}
+              </p>
+            </div>
+          </div>
+          )}
         </div>
 
         {/* Right Sidebar: 4 Columns (Live Simulator & Print Links) */}
         <div className="lg:col-span-4 space-y-6">
+          {activeProfileTab === 'invoice' && (
+            <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
+              <div className="text-xs font-black text-slate-900 dark:text-white">{tx('Live Bill Preview', 'பில் நேரடி முன்னோட்டம்')}</div>
+
+              {/* A5 sheet header */}
+              <div>
+                <div className="text-[10px] font-bold uppercase text-slate-400 mb-1">A5 {tx('Sheet', 'தாள்')}</div>
+                <div className="bg-white text-black border border-black p-3 font-mono space-y-1">
+                  {invoicePhones(inv) && <div className="text-right text-[10px] font-bold">Ph: {invoicePhones(inv)}</div>}
+                  {inv.logoText && (
+                    <div className="text-center">
+                      <span className="inline-block border-2 border-black shadow-[3px_3px_0px_#000] px-4 py-0.5 text-lg font-black tracking-widest">{inv.logoText}</span>
+                    </div>
+                  )}
+                  {(inv.descriptionTamil || inv.description) && <div className="text-center font-tamil text-[11px] font-extrabold">{inv.descriptionTamil || inv.description}</div>}
+                  {(inv.addressTamil || inv.address) && <div className="text-center font-tamil text-[10px] font-bold text-slate-700">{inv.addressTamil || inv.address}</div>}
+                  {(invoiceStatutoryLine(inv) || (inv.showEmail && inv.email)) && (
+                    <div className="text-center text-[9px] text-slate-600">{[invoiceStatutoryLine(inv), inv.showEmail ? inv.email : ''].filter(Boolean).join(' • ')}</div>
+                  )}
+                  <div className="text-center text-[9px] text-slate-400">· · · {tx('bill details', 'பில் விவரங்கள்')} · · ·</div>
+                  {inv.showSignatures && (
+                    <div className="flex justify-between text-[9px] pt-2"><span>Buyer Sign</span><span>For {inv.title}</span></div>
+                  )}
+                  {(inv.footerNoteTamil || inv.footerNote) && <div className="text-center text-[9px] font-tamil text-slate-600">{inv.footerNoteTamil || inv.footerNote}</div>}
+                </div>
+              </div>
+
+              {/* POS slip header */}
+              <div>
+                <div className="text-[10px] font-bold uppercase text-slate-400 mb-1">POS (80mm)</div>
+                <div className="bg-white text-black border border-dashed border-slate-400 p-3 font-mono text-center space-y-0.5 max-w-[260px] mx-auto">
+                  <div className="font-black text-sm uppercase tracking-wider">{inv.title}</div>
+                  {(inv.descriptionTamil || inv.description) && <div className="text-[10px] font-tamil font-bold">{inv.descriptionTamil || inv.description}</div>}
+                  {(inv.addressTamil || inv.address) && <div className="text-[9px] font-tamil">{inv.addressTamil || inv.address}</div>}
+                  {invoicePhones(inv) && <div className="text-[9px]">Ph: {invoicePhones(inv)}</div>}
+                  {invoiceStatutoryLine(inv) && <div className="text-[8px]">{invoiceStatutoryLine(inv)}</div>}
+                  {inv.posSlipHeading && <div className="text-[8px] uppercase tracking-widest text-slate-500 pt-0.5">{inv.posSlipHeading}</div>}
+                  <div className="text-[9px] text-slate-400 py-1">· · ·</div>
+                  {(inv.footerNote || inv.footerNoteTamil) && (
+                    <div className="text-[8px] text-slate-500">{inv.footerNote}{inv.footerNote && inv.footerNoteTamil ? ' / ' : ''}<span className="font-tamil">{inv.footerNoteTamil}</span></div>
+                  )}
+                </div>
+              </div>
+
+              {/* A4 invoice header */}
+              <div>
+                <div className="text-[10px] font-bold uppercase text-slate-400 mb-1">A4 {tx('Invoice', 'விலைப்பட்டியல்')}</div>
+                <div className="bg-white text-slate-900 border border-slate-300 p-3 font-sans flex justify-between gap-2 border-b-2 border-b-emerald-800">
+                  <div className="min-w-0">
+                    <div className="font-black text-emerald-800 uppercase text-sm truncate">{inv.title}</div>
+                    {inv.description && <div className="text-[9px] text-slate-600">{inv.description}</div>}
+                    <div className="text-[9px] text-slate-500">{[inv.address, invoicePhones(inv) ? `Ph: ${invoicePhones(inv)}` : ''].filter(Boolean).join(' • ')}</div>
+                  </div>
+                  {inv.a4InvoiceHeading && (
+                    <span className="self-start shrink-0 px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[9px] uppercase">{inv.a4InvoiceHeading}</span>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
           {/* Card 6: Live Mandi Tariff Calculation Simulator */}
           <div className="bg-gradient-to-br from-slate-900 to-emerald-950 text-white p-5 sm:p-6 rounded-2xl shadow-xl space-y-4 border border-emerald-900/60">
             <div className="flex items-center justify-between pb-3 border-b border-emerald-800/40">

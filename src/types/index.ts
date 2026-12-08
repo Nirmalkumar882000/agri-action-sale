@@ -299,6 +299,39 @@ export interface MandiProfile {
   defaultMagimaiPerUnit: number;
   activeBranch: string;
   branches: string[];
+  /** Header / footer details printed on every POS slip, A5 sheet, A4 invoice and report. */
+  invoice?: Partial<InvoiceSettings>;
+}
+
+export interface InvoiceSettings {
+  /** Short boxed badge on the A5 sheet, e.g. "KVS" */
+  logoText: string;
+  /** Firm name printed as the bill title */
+  title: string;
+  titleTamil: string;
+  /** Business line / description, e.g. "Banana & Leaf Commission Trade" */
+  description: string;
+  descriptionTamil: string;
+  /** Address line printed under the description */
+  address: string;
+  addressTamil: string;
+  /** Town shown on report headers, e.g. "TIRUNELVELI" */
+  city: string;
+  phone: string;
+  altPhone: string;
+  email: string;
+  gstin: string;
+  licenseNo: string;
+  showAltPhone: boolean;
+  showEmail: boolean;
+  showGstin: boolean;
+  showLicense: boolean;
+  /** Signature lines (Buyer Sign / For firm) on sale bills */
+  showSignatures: boolean;
+  posSlipHeading: string;
+  a4InvoiceHeading: string;
+  footerNote: string;
+  footerNoteTamil: string;
 }
 
 export interface NotificationItem {

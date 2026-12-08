@@ -108,6 +108,13 @@ interface AppContextType {
     totalAmount?: number;
     buyer: Buyer;
   }) => AuctionTransaction;
+  /** Edit a saved floor bill (qty / total / buyer). Stock, dues, payout and ledger are adjusted by the difference. */
+  updateFloorAuctionTransaction: (
+    txnId: string,
+    changes: { quantity: number; totalAmount: number; buyer: Buyer }
+  ) => AuctionTransaction | null;
+  /** Cancel a saved floor bill and return its quantity to the lot so it is pending auction again. */
+  revertFloorAuctionTransaction: (txnId: string) => boolean;
 
   // Online Digital Auction Engine
   onlineAuctions: OnlineAuction[];
@@ -758,6 +765,193 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
 
     return tx;
+  };
+
+  // Append several ledger entries in one state update (calling addLedgerEntry repeatedly would overwrite earlier ones).
+  const appendLedgerEntries = (
+    entries: Omit<LedgerEntry, 'id' | 'voucherNumber' | 'createdAt' | 'runningBalance'>[]
+  ) => {
+    let list = ledgerEntries;
+    entries.forEach(entry => {
+      const prevBalance = list.length > 0 ? list[0].runningBalance : 0;
+      const newEntry: LedgerEntry = {
+        ...entry,
+        id: 'led-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+        voucherNumber: `LED-${new Date().getFullYear()}-${String(list.length + 1).padStart(3, '0')}`,
+        runningBalance: prevBalance + entry.credit - entry.debit,
+        createdAt: new Date().toISOString(),
+      };
+      list = [newEntry, ...list];
+    });
+    setLedgerEntries(list);
+  };
+
+  const buyerStatusFor = (b: Buyer, dues: number): Buyer['status'] =>
+    dues > b.depositAmount + b.creditLimit
+      ? 'Blocked'
+      : dues > (b.depositAmount + b.creditLimit) * 0.8
+        ? 'Warning'
+        : 'Active';
+
+  // Ledger rows that reverse (sign = -1) or re-post (sign = 1) the money side of a bill.
+  const billLedgerRows = (
+    t: AuctionTransaction,
+    sign: 1 | -1,
+    label: string,
+    labelTamil: string
+  ): Omit<LedgerEntry, 'id' | 'voucherNumber' | 'createdAt' | 'runningBalance'>[] => {
+    const now = new Date();
+    const date = now.toLocaleDateString('en-GB');
+    const time = now.toTimeString().slice(0, 8);
+    const amt = (v: number) => (sign === 1 ? { debit: v, credit: 0 } : { debit: 0, credit: v });
+    const amtCr = (v: number) => (sign === 1 ? { debit: 0, credit: v } : { debit: v, credit: 0 });
+    return [
+      {
+        date, time, type: 'AUCTION_SALE', partyType: 'Buyer', partyId: t.buyerId, partyName: t.buyerTradeName,
+        partyCode: t.buyerPaddle, ...amt(t.buyerTotalBilled), paymentMode: 'Credit', referenceNo: t.chitNumber,
+        narration: `${label}: Bill #${t.billNumber} – ${t.quantity} ${t.unit} ${t.productName} (${t.buyerTradeName})`,
+        narrationTamil: `${labelTamil}: பில் #${t.billNumber} – ${t.quantity} ${t.unit}`,
+        category: 'Produce Sale',
+      },
+      {
+        date, time, type: 'AUCTION_SALE', partyType: 'Farmer', partyId: t.sellerId, partyName: t.sellerName,
+        partyCode: t.sellerId, ...amtCr(t.netFarmerPayable), paymentMode: 'Credit', referenceNo: t.chitNumber,
+        narration: `${label}: Farmer Patti Bill #${t.billNumber} (Net ₹${t.netFarmerPayable.toLocaleString('en-IN')})`,
+        narrationTamil: `${labelTamil}: விவசாயி பட்டி பில் #${t.billNumber}`,
+        category: 'Patti Settlement',
+      },
+      {
+        date, time, type: 'COMMISSION_INCOME', partyType: 'Mandi', partyName: profile.shopName,
+        ...amtCr(t.commissionAmount), paymentMode: 'Credit', referenceNo: t.chitNumber,
+        narration: `${label}: Commission (${t.commissionPercent}%) Bill #${t.billNumber}`,
+        narrationTamil: `${labelTamil}: கமிஷன் பில் #${t.billNumber}`,
+        category: 'Commission',
+      },
+    ];
+  };
+
+  // 5b. Edit a saved floor bill
+  const updateFloorAuctionTransaction = (
+    txnId: string,
+    changes: { quantity: number; totalAmount: number; buyer: Buyer }
+  ): AuctionTransaction | null => {
+    const old = transactions.find(t => t.id === txnId);
+    if (!old) return null;
+    const { quantity, totalAmount, buyer } = changes;
+    if (!(quantity > 0) || !(totalAmount > 0)) return null;
+
+    const lot = lots.find(l => l.id === old.lotId);
+    if (lot && quantity > lot.availableQuantity + old.quantity) return null;
+
+    const prod = products.find(p => p.id === old.productId);
+    const grossAmount = totalAmount;
+    const commissionAmount = Math.round((grossAmount * old.commissionPercent) / 100);
+    const totalDeductions = old.coolieAmount + old.rentAmount + old.magimaiAmount + commissionAmount;
+    const netFarmerPayable = Math.max(0, grossAmount - totalDeductions);
+    const buyerMarketFee = Math.round((grossAmount * (prod?.marketFeePercent || 1.0)) / 100);
+    const buyerTotalBilled = grossAmount + buyerMarketFee;
+
+    const updated: AuctionTransaction = {
+      ...old,
+      buyerId: buyer.id,
+      buyerName: buyer.name,
+      buyerTradeName: buyer.tradeName,
+      buyerPaddle: buyer.paddleNumber,
+      quantity,
+      ratePerUnit: Math.round((grossAmount / quantity) * 100) / 100,
+      grossAmount,
+      commissionAmount,
+      totalDeductions,
+      netFarmerPayable,
+      buyerMarketFee,
+      buyerTotalBilled,
+    };
+
+    setTransactions(transactions.map(t => (t.id === txnId ? updated : t)));
+
+    if (lot) {
+      const remaining = Math.max(0, lot.availableQuantity + old.quantity - quantity);
+      setLots(
+        lots.map(l =>
+          l.id === lot.id ? { ...l, availableQuantity: remaining, status: remaining === 0 ? 'Sold' : 'InAuction' } : l
+        )
+      );
+    }
+
+    setBuyers(
+      buyers.map(b => {
+        let dues = b.outstandingDues;
+        if (b.id === old.buyerId) dues = Math.max(0, dues - old.buyerTotalBilled);
+        if (b.id === buyer.id) dues = dues + buyerTotalBilled;
+        if (dues === b.outstandingDues) return b;
+        return { ...b, outstandingDues: dues, status: buyerStatusFor(b, dues) };
+      })
+    );
+
+    setSellers(
+      sellers.map(s =>
+        s.id === old.sellerId
+          ? { ...s, payoutBalance: Math.max(0, s.payoutBalance - old.netFarmerPayable + netFarmerPayable) }
+          : s
+      )
+    );
+
+    appendLedgerEntries([
+      ...billLedgerRows(old, -1, 'Bill Edit Reversal', 'பில் திருத்த மாற்றம்'),
+      ...billLedgerRows(updated, 1, 'Bill Edited', 'பில் திருத்தப்பட்டது'),
+    ]);
+
+    addNotification(
+      'Bill Updated',
+      `Bill #${old.billNumber} updated: ${quantity} ${old.unit} → ${buyer.tradeName} for ₹${grossAmount}`,
+      'info',
+      'பில் திருத்தப்பட்டது',
+      `பில் #${old.billNumber}: ${quantity} ${old.unit} → ${buyer.tradeNameTamil || buyer.tradeName} ₹${grossAmount}`
+    );
+
+    return updated;
+  };
+
+  // 5c. Cancel a saved floor bill and send its stock back to pending auction
+  const revertFloorAuctionTransaction = (txnId: string): boolean => {
+    const old = transactions.find(t => t.id === txnId);
+    if (!old) return false;
+
+    setTransactions(transactions.filter(t => t.id !== txnId));
+
+    setLots(
+      lots.map(l => {
+        if (l.id !== old.lotId) return l;
+        const restored = Math.min(l.initialQuantity, l.availableQuantity + old.quantity);
+        return { ...l, availableQuantity: restored, status: restored > 0 ? 'InAuction' : 'Sold' };
+      })
+    );
+
+    setBuyers(
+      buyers.map(b => {
+        if (b.id !== old.buyerId) return b;
+        const dues = Math.max(0, b.outstandingDues - old.buyerTotalBilled);
+        return { ...b, outstandingDues: dues, status: buyerStatusFor(b, dues) };
+      })
+    );
+
+    setSellers(
+      sellers.map(s =>
+        s.id === old.sellerId ? { ...s, payoutBalance: Math.max(0, s.payoutBalance - old.netFarmerPayable) } : s
+      )
+    );
+
+    appendLedgerEntries(billLedgerRows(old, -1, 'Bill Cancelled (Returned to Pending)', 'பில் ரத்து (நிலுவைக்கு திரும்பியது)'));
+
+    addNotification(
+      'Bill Returned to Pending',
+      `Bill #${old.billNumber} cancelled – ${old.quantity} ${old.unit} of ${old.productName} back in auction queue`,
+      'warning',
+      'பில் நிலுவைக்கு திரும்பியது',
+      `பில் #${old.billNumber} ரத்து – ${old.quantity} ${old.unit} மீண்டும் ஏல வரிசையில்`
+    );
+
+    return true;
   };
 
   // 6. Online Digital Auction
@@ -1602,6 +1796,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         updateLotStatus,
         transactions,
         completeFloorAuctionLot,
+        updateFloorAuctionTransaction,
+        revertFloorAuctionTransaction,
         onlineAuctions,
         createOnlineAuction,
         placeOnlineBid,
