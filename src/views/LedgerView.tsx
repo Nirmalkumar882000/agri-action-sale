@@ -840,7 +840,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
                 <th className="py-3 px-4">{language === 'ta' ? 'வகை' : 'Voucher Type'}</th>
                 <th className="py-3 px-4 text-right text-rose-600">{tx('Debit (₹)', 'பற்று (₹)')}</th>
                 <th className="py-3 px-4 text-right text-emerald-600">{tx('Credit (₹)', 'வரவு (₹)')}</th>
-                <th className="py-3 px-4 text-right">{tx('Party Balance (₹)', 'கணக்கு இருப்பு (₹)')}</th>
+                <th className="py-3 px-4 text-right">{tx('Pending (₹)', 'நிலுவை (₹)')}</th>
                 <th className="py-3 px-4">{language === 'ta' ? 'செலுத்து முறை' : 'Mode'}</th>
                 <th className="py-3 px-4">{language === 'ta' ? 'குறிப்பு & விவரம்' : 'Narration / Remarks'}</th>
               </tr>
@@ -930,9 +930,13 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
                       {entry.credit > 0 ? `₹${entry.credit.toLocaleString('en-IN')}` : '—'}
                     </td>
 
-                    {/* Running Balance */}
-                    <td className="py-3 px-4 text-right font-mono font-black text-slate-800 dark:text-slate-200">
-                      ₹{(partyBalances.get(entry.id) ?? entry.runningBalance).toLocaleString('en-IN')}
+                    {/* Pending Amount */}
+                    <td className="py-3 px-4 text-right font-mono font-bold text-amber-600 dark:text-amber-400">
+                      {entry.partyType === 'Farmer'
+                        ? `₹${(sellers.find(s => s.id === entry.partyId)?.payoutBalance ?? 0).toLocaleString('en-IN')}`
+                        : entry.partyType === 'Buyer'
+                        ? `₹${(buyers.find(b => b.id === entry.partyId)?.outstandingDues ?? 0).toLocaleString('en-IN')}`
+                        : '—'}
                     </td>
 
                     {/* Mode */}
