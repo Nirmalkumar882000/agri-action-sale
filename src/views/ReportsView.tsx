@@ -1758,6 +1758,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ onNavigate, initialTab
                     <th className="py-3 px-4 w-16">{tr('S.No', 'வ.எண்')}</th>
                     <th className="py-3 px-4">{tr('Seller', 'விவசாயி')}</th>
                     <th className="py-3 px-4 text-center">{tr('Qty', 'அளவு')}</th>
+                    <th className="py-3 px-4 text-right">{tr('Commission', 'கமிஷன்')}</th>
+                    <th className="py-3 px-4 text-right">{tr('Magimai', 'மகமை')}</th>
+                    <th className="py-3 px-4 text-right">{tr('Coolie', 'கூலி')}</th>
+                    <th className="py-3 px-4 text-right">{tr('Rent', 'வாடகை')}</th>
                     <th className="py-3 px-4 text-right">{tr('Total Amount', 'மொத்த தொகை')}</th>
                     <th className="py-3 px-4 text-center">{tr('Status', 'நிலை')}</th>
                     <th className="py-3 px-4 text-center">{tr('Action', 'செயல்')}</th>
@@ -1766,7 +1770,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ onNavigate, initialTab
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-800 dark:text-slate-200">
                   {sellerSummaryList.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="py-12 text-center text-slate-400">
+                      <td colSpan={10} className="py-12 text-center text-slate-400">
                         {tr('No sellers match the filter criteria.', 'வடிகட்டலுக்கு பொருந்தும் விவசாயிகள் இல்லை.')}
                       </td>
                     </tr>
@@ -1792,6 +1796,29 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ onNavigate, initialTab
                         {/* Quantity */}
                         <td className="py-3.5 px-4 text-center font-mono font-bold">
                           {item.totalQty}
+                        </td>
+
+                        {/* Commission */}
+                        <td className="py-3.5 px-4 text-right font-mono text-slate-600 dark:text-slate-400">
+                          <div>₹{(item.sampleTx?.commissionAmount ?? 0).toLocaleString('en-IN')}</div>
+                          <span className="text-[10px] text-emerald-700 dark:text-emerald-400 font-bold">
+                            ({item.sampleTx?.commissionPercent ?? profile.defaultCommissionPercent ?? 10}%)
+                          </span>
+                        </td>
+
+                        {/* Magimai */}
+                        <td className="py-3.5 px-4 text-right font-mono text-slate-600 dark:text-slate-400">
+                          ₹{(item.sampleTx?.magimaiAmount ?? 0).toLocaleString('en-IN')}
+                        </td>
+
+                        {/* Coolie */}
+                        <td className="py-3.5 px-4 text-right font-mono text-slate-600 dark:text-slate-400">
+                          ₹{(item.sampleTx?.coolieAmount ?? 0).toLocaleString('en-IN')}
+                        </td>
+
+                        {/* Rent (Vadakai) */}
+                        <td className="py-3.5 px-4 text-right font-mono text-slate-600 dark:text-slate-400">
+                          ₹{(item.rentAmount ?? item.sampleTx?.rentAmount ?? 0).toLocaleString('en-IN')}
                         </td>
 
                         {/* Total Amount */}
@@ -1906,6 +1933,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ onNavigate, initialTab
                     <th className="py-3 px-4 w-14">{tr('S.No', 'வ.எண்')}</th>
                     <th className="py-3 px-4">{tr('Buyer', 'வியாபாரி')}</th>
                     <th className="py-3 px-4 text-center">{tr('Qty', 'அளவு')}</th>
+                    <th className="py-3 px-4 text-right">{tr('Commission', 'கமிஷன்')}</th>
+                    <th className="py-3 px-4 text-right">{tr('Magimai', 'மகமை')}</th>
+                    <th className="py-3 px-4 text-right">{tr('Coolie', 'கூலி')}</th>
+                    <th className="py-3 px-4 text-right">{tr('Rent', 'வாடகை')}</th>
                     <th className="py-3 px-4 text-right">{tr('Total Amount', 'மொத்த தொகை')}</th>
                     <th className="py-3 px-4">{tr('Seller', 'விவசாயி')}</th>
                     <th className="py-3 px-4 text-center">{tr('Status', 'நிலை')}</th>
