@@ -461,6 +461,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ onNavigate, initialTab
       totalAmount: number;
       netAmount: number;
       rentAmount: number;
+      commissionAmount: number;
+      coolieAmount: number;
+      magimaiAmount: number;
       status: string;
       sampleTx: AuctionTransaction;
       /** Every sale in this group (one seller, one day — may be several buyers). */
@@ -484,6 +487,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ onNavigate, initialTab
           totalAmount: tx.grossAmount,
           netAmount: tx.netFarmerPayable || tx.grossAmount,
           rentAmount: tx.rentAmount || 0,
+          commissionAmount: tx.commissionAmount || 0,
+          coolieAmount: tx.coolieAmount || 0,
+          magimaiAmount: tx.magimaiAmount || 0,
           status,
           sampleTx: tx,
           lines: [tx],
@@ -495,6 +501,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ onNavigate, initialTab
         existing.totalAmount += tx.grossAmount;
         existing.netAmount += (tx.netFarmerPayable || tx.grossAmount);
         existing.rentAmount += (tx.rentAmount || 0);
+        existing.commissionAmount += (tx.commissionAmount || 0);
+        existing.coolieAmount += (tx.coolieAmount || 0);
+        existing.magimaiAmount += (tx.magimaiAmount || 0);
         existing.txCount += 1;
         existing.lines.push(tx);
         if (status === 'COMPLETED') existing.status = 'COMPLETED';
@@ -1800,7 +1809,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ onNavigate, initialTab
 
                         {/* Commission */}
                         <td className="py-3.5 px-4 text-right font-mono text-slate-600 dark:text-slate-400">
-                          <div>₹{(item.sampleTx?.commissionAmount ?? 0).toLocaleString('en-IN')}</div>
+                          <div>₹{item.commissionAmount.toLocaleString('en-IN')}</div>
                           <span className="text-[10px] text-emerald-700 dark:text-emerald-400 font-bold">
                             ({item.sampleTx?.commissionPercent ?? profile.defaultCommissionPercent ?? 10}%)
                           </span>
@@ -1808,17 +1817,17 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ onNavigate, initialTab
 
                         {/* Magimai */}
                         <td className="py-3.5 px-4 text-right font-mono text-slate-600 dark:text-slate-400">
-                          ₹{(item.sampleTx?.magimaiAmount ?? 0).toLocaleString('en-IN')}
+                          ₹{item.magimaiAmount.toLocaleString('en-IN')}
                         </td>
 
                         {/* Coolie */}
                         <td className="py-3.5 px-4 text-right font-mono text-slate-600 dark:text-slate-400">
-                          ₹{(item.sampleTx?.coolieAmount ?? 0).toLocaleString('en-IN')}
+                          ₹{item.coolieAmount.toLocaleString('en-IN')}
                         </td>
 
                         {/* Rent (Vadakai) */}
                         <td className="py-3.5 px-4 text-right font-mono text-slate-600 dark:text-slate-400">
-                          ₹{(item.rentAmount ?? item.sampleTx?.rentAmount ?? 0).toLocaleString('en-IN')}
+                          ₹{item.rentAmount.toLocaleString('en-IN')}
                         </td>
 
                         {/* Total Amount */}
