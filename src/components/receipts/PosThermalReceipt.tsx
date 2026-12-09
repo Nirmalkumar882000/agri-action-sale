@@ -12,6 +12,10 @@ interface PosThermalReceiptProps {
   onSwitchFormat?: (format: 'a5' | 'pos') => void;
   /** Optional: all sale lines printed on this bill (e.g. several lots of one farmer). */
   items?: AuctionTransaction[];
+  /** "seller" = farmer patti (deductions + balance); "buyer" = buyer bill (market fee + total payable). */
+  variant?: 'seller' | 'buyer';
+  /** Buyer village / town shown on a buyer bill. */
+  partyPlace?: string;
 }
 
 export const PosThermalReceipt: React.FC<PosThermalReceiptProps> = ({
@@ -20,6 +24,8 @@ export const PosThermalReceipt: React.FC<PosThermalReceiptProps> = ({
   onClose,
   onSwitchFormat,
   items,
+  variant,
+  partyPlace,
 }) => {
   const inv = getInvoiceSettings(profile, 'pos');
   // Only the bill itself is printed, on 80mm paper.
@@ -72,7 +78,7 @@ export const PosThermalReceipt: React.FC<PosThermalReceiptProps> = ({
         {/* 80mm thermal slip – same Commission Shop bill design as the A5 sheet */}
         <div className="overflow-y-auto p-3 sm:p-4 bg-slate-100 print-chit-container">
           <div ref={billRef} className="mx-auto w-full max-w-[80mm] bg-white px-3 py-4 shadow-sm">
-            <KvsBillBody lines={lines} inv={inv} size="pos" />
+            <KvsBillBody lines={lines} inv={inv} size="pos" variant={variant} partyPlace={partyPlace} />
             <div className="no-print pt-3 text-center text-[10px] text-slate-400 select-none">- - - - - - [ Cut Here ] - - - - - -</div>
           </div>
         </div>

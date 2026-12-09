@@ -12,9 +12,13 @@ interface KvsA5ReceiptProps {
   onSwitchFormat?: (format: 'a5' | 'pos') => void;
   /** Optional: all sale lines printed on this bill (e.g. several lots of one farmer). */
   items?: AuctionTransaction[];
+  /** "seller" = farmer patti (deductions + balance); "buyer" = buyer bill (market fee + total payable). */
+  variant?: 'seller' | 'buyer';
+  /** Buyer village / town shown on a buyer bill. */
+  partyPlace?: string;
 }
 
-export const KvsA5Receipt: React.FC<KvsA5ReceiptProps> = ({ transaction, profile, onClose, onSwitchFormat, items }) => {
+export const KvsA5Receipt: React.FC<KvsA5ReceiptProps> = ({ transaction, profile, onClose, onSwitchFormat, items, variant, partyPlace }) => {
   const inv = getInvoiceSettings(profile, 'a5');
   // Only the bill itself is printed, on A5 paper.
   const billRef = useRef<HTMLDivElement>(null);
@@ -66,7 +70,7 @@ export const KvsA5Receipt: React.FC<KvsA5ReceiptProps> = ({ transaction, profile
         {/* Commission Shop A5 bill (148mm x 210mm) */}
         <div className="overflow-y-auto overflow-x-auto p-3 sm:p-6 bg-slate-100 print-chit-container">
           <div ref={billRef} className="mx-auto w-full max-w-[148mm] bg-white px-6 py-6 sm:px-8 shadow-sm">
-            <KvsBillBody lines={lines} inv={inv} size="a5" />
+            <KvsBillBody lines={lines} inv={inv} size="a5" variant={variant} partyPlace={partyPlace} />
           </div>
         </div>
       </div>

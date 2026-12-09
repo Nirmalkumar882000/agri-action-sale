@@ -17,6 +17,13 @@ interface KvsBillBodyProps {
   lines: AuctionTransaction[];
   inv: InvoiceSettings;
   size: 'a5' | 'pos';
+  /**
+   * "seller" (default) = farmer patti: deductions (rent/coolie/magimai/commission) and net Balance.
+   * "buyer" = buyer bill: buyer name, items, market fee and total payable — no farmer deductions.
+   */
+  variant?: 'seller' | 'buyer';
+  /** Buyer village / town (buyer bill only). */
+  partyPlace?: string;
 }
 
 const isLeaf = (t: AuctionTransaction) =>
@@ -37,8 +44,9 @@ const Stars: React.FC = () => (
   </div>
 );
 
-export const KvsBillBody: React.FC<KvsBillBodyProps> = ({ lines, inv, size }) => {
+export const KvsBillBody: React.FC<KvsBillBodyProps> = ({ lines, inv, size, variant = 'seller', partyPlace }) => {
   const first = lines[0];
+  const isBuyerBill = variant === 'buyer';
   const sum = (pick: (t: AuctionTransaction) => number) => lines.reduce((s, t) => s + (pick(t) || 0), 0);
 
   const totalQty = sum(t => t.quantity);
@@ -49,8 +57,15 @@ export const KvsBillBody: React.FC<KvsBillBodyProps> = ({ lines, inv, size }) =>
   const commission = sum(t => t.commissionAmount);
   const deductions = sum(t => t.totalDeductions);
   const balance = sum(t => t.netFarmerPayable);
+  // Buyer side: what the buyer pays = goods value + market fee
+  const buyerTotal = sum(t => t.buyerTotalBilled || t.grossAmount);
+  const marketFee = Math.max(0, buyerTotal - gross);
   const bunchQty = sum(t => (isLeaf(t) ? 0 : t.quantity));
   const leafQty = sum(t => (isLeaf(t) ? t.quantity : 0));
+
+  // A farmer's produce can be sold to several buyers; show who bought each line when that happens.
+  const multiBuyer = new Set(lines.map(l => l.buyerId || l.buyerTradeName || l.buyerName)).size > 1;
+  const billNos = Array.from(new Set(lines.map(l => l.billNumber).filter(Boolean))).join(', ');
 
   const phones = invoicePhones(inv);
   const statutory = invoiceStatutoryLine(inv);
@@ -92,16 +107,20 @@ export const KvsBillBody: React.FC<KvsBillBodyProps> = ({ lines, inv, size }) =>
 
       {/* Bill no & date */}
       <div className="flex justify-between font-bold pt-1">
-        <span><span className="font-tamil">எண்</span>&nbsp; {first.billNumber}</span>
+        <span><span className="font-tamil">எண்</span>&nbsp; {billNos || first.billNumber}</span>
         <span><span className="font-tamil">தேதி</span>&nbsp; {first.date}</span>
       </div>
 
-      {/* Town / name */}
+      {/* Town / name — the farmer on a patti, the buyer on a buyer bill */}
       <div className="grid grid-cols-[auto_1fr] gap-x-3 font-bold">
         <span className="font-tamil">ஊர்</span>
-        <span>{first.sellerVillage}</span>
+        <span>{isBuyerBill ? partyPlace || '—' : first.sellerVillage}</span>
         <span className="font-tamil">பெயர்</span>
-        <span>{first.sellerName}</span>
+        <span>
+          {isBuyerBill
+            ? [first.buyerTradeName || first.buyerName, first.buyerPaddle ? `(${first.buyerPaddle})` : ''].filter(Boolean).join(' ')
+            : first.sellerName}
+        </span>
       </div>
 
       {/* Bunch / leaf totals */}
@@ -122,7 +141,15 @@ export const KvsBillBody: React.FC<KvsBillBodyProps> = ({ lines, inv, size }) =>
         {lines.map(l => (
           <div key={l.id} className="grid grid-cols-[25%_50%_25%] py-0.5">
             <span>{l.quantity}</span>
-            <span>{itemWord(l)}</span>
+            <span className="min-w-0">
+              {itemWord(l)}
+              {(isBuyerBill || multiBuyer) && l.ratePerUnit ? <> @{l.ratePerUnit}</> : null}
+              {!isBuyerBill && multiBuyer && (
+                <span className={`block truncate ${t.small}`}>
+                  {[l.buyerPaddle, l.buyerTradeName || l.buyerName].filter(Boolean).join(' · ')}
+                </span>
+              )}
+            </span>
             <span className="text-right">{money(l.grossAmount)}</span>
           </div>
         ))}
@@ -130,6 +157,29 @@ export const KvsBillBody: React.FC<KvsBillBodyProps> = ({ lines, inv, size }) =>
 
       <Stars />
 
+      {isBuyerBill ? (
+        <>
+          {/* Buyer bill: goods value + market fee = total payable (farmer deductions never shown here) */}
+          <div className={`${grid} font-bold ${t.big}`}>
+            <span>{totalQty}</span>
+            <span className="text-right font-tamil">சரக்கு மதிப்பு</span>
+            <span className="text-right">{money(gross)}</span>
+          </div>
+          {marketFee > 0 && (
+            <div className={`${grid} ${t.big}`}>
+              <span />
+              <span className="text-right font-tamil">சந்தை கட்டணம்</span>
+              <span className="text-right">{money(marketFee)}</span>
+            </div>
+          )}
+          <Stars />
+          <div className={`flex justify-between font-black ${t.big}`}>
+            <span>Total</span>
+            <span>{money(buyerTotal)}</span>
+          </div>
+        </>
+      ) : (
+      <>
       {/* Deductions */}
       <div className={pos ? 'space-y-0.5' : 'space-y-1.5'}>
         {[
@@ -162,6 +212,8 @@ export const KvsBillBody: React.FC<KvsBillBodyProps> = ({ lines, inv, size }) =>
         <span>Balance</span>
         <span>{money(balance)}</span>
       </div>
+      </>
+      )}
 
       {inv.showSignatures && (
         <div className={`pt-4 flex justify-between ${t.small}`}>

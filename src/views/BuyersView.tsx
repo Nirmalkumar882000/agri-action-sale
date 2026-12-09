@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { Buyer } from '../types';
+import { PartyLedgerStatement } from '../components/ledger/PartyLedgerStatement';
 import { TAMIL_NADU_DISTRICTS, DISTRICT_NAMES } from '../utils/tamilNaduData';
 import {
   Building2,
@@ -22,11 +23,15 @@ interface BuyersViewProps {
 }
 
 export const BuyersView: React.FC<BuyersViewProps> = ({ onNavigate }) => {
-  const { t, tx, pick, lu, buyers, addBuyer, updateBuyer, transactions } = useApp();
+  const { t, tx, pick, lu, buyers, addBuyer, updateBuyer, transactions, loadDefaultBuyers } = useApp();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
-  const [selectedBuyerLedger, setSelectedBuyerLedger] = useState<Buyer | null>(null);
+  const [selectedBuyerLedgerRaw, setSelectedBuyerLedger] = useState<Buyer | null>(null);
+  // Always show the latest buyer record (dues change after a collection).
+  const selectedBuyerLedger = selectedBuyerLedgerRaw
+    ? buyers.find(b => b.id === selectedBuyerLedgerRaw.id) || selectedBuyerLedgerRaw
+    : null;
   const [whatsAppBuyer, setWhatsAppBuyer] = useState<Buyer | null>(null);
   const [activeTab, setActiveTab] = useState<'directory' | 'credit'>('directory');
 
@@ -217,7 +222,20 @@ export const BuyersView: React.FC<BuyersViewProps> = ({ onNavigate }) => {
                 {filteredBuyers.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="py-8 text-center text-slate-400">
-                      {tx('No buyers found. Click [+ Add Buyer] to register one.', 'வியாபாரிகள் இல்லை. புதியவரைப் பதிவு செய்ய [+ வியாபாரி சேர்] அழுத்தவும்.')}
+                      {buyers.length === 0 ? (
+                        <div className="flex flex-col items-center gap-3">
+                          <span>{tx('No buyers registered yet. Click [+ Add Buyer] or load the defaults.', 'வியாபாரிகள் இல்லை. [+ வியாபாரி சேர்] அழுத்தவும் அல்லது இயல்புநிலையை ஏற்றவும்.')}</span>
+                          <button
+                            type="button"
+                            onClick={loadDefaultBuyers}
+                            className="px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-bold shadow-sm"
+                          >
+                            {tx('Load Default Buyers', 'இயல்புநிலை வியாபாரிகளை ஏற்று')}
+                          </button>
+                        </div>
+                      ) : (
+                        tx('No buyers match your search.', 'தேடலுக்குப் பொருந்தும் வியாபாரிகள் இல்லை.')
+                      )}
                     </td>
                   </tr>
                 ) : (
@@ -612,6 +630,9 @@ export const BuyersView: React.FC<BuyersViewProps> = ({ onNavigate }) => {
                   </div>
                 );
               })()}
+
+              <h4 className="font-bold text-slate-800 pt-2 border-t border-slate-200">{tx('Buyer Ledger (Bills & Collections):', 'வியாபாரி லெட்ஜர் (பில் & வசூல்):')}</h4>
+              <PartyLedgerStatement partyType="Buyer" partyId={selectedBuyerLedger.id} />
 
               <h4 className="font-bold text-slate-800 pt-2 border-t border-slate-200">{tx('Auction Purchases:', 'ஏல கொள்முதல்கள்:')}</h4>
               {transactions.filter(txn => txn.buyerId === selectedBuyerLedger.id).length === 0 ? (

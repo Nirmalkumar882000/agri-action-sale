@@ -204,6 +204,25 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ onNavigate, initialTab
   // Modals state
   const [modalA5Tx, setModalA5Tx] = useState<AuctionTransaction | null>(null);
   const [modalPosTx, setModalPosTx] = useState<AuctionTransaction | null>(null);
+  /** Sale lines printed on the A5 / POS modal bill (null = just the modal's transaction). */
+  const [modalLines, setModalLines] = useState<AuctionTransaction[] | null>(null);
+  /** Which bill layout the modal shows: farmer patti (with deductions) or buyer bill (market fee + total). */
+  const [modalVariant, setModalVariant] = useState<'seller' | 'buyer'>('seller');
+  const openA5 = (tx: AuctionTransaction, lines?: AuctionTransaction[], variant: 'seller' | 'buyer' = 'seller') => {
+    setModalLines(lines && lines.length ? lines : null);
+    setModalVariant(variant);
+    setModalA5Tx(tx);
+  };
+  const openPos = (tx: AuctionTransaction, lines?: AuctionTransaction[], variant: 'seller' | 'buyer' = 'seller') => {
+    setModalLines(lines && lines.length ? lines : null);
+    setModalVariant(variant);
+    setModalPosTx(tx);
+  };
+  /** Buyer village / town for the buyer bill header. */
+  const buyerPlaceOf = (t?: AuctionTransaction | null) => {
+    const b = t ? buyers.find(x => x.id === t.buyerId) : undefined;
+    return b?.village || b?.city || '';
+  };
   const [viewDetailTx, setViewDetailTx] = useState<AuctionTransaction | null>(null);
   const [viewSmsItem, setViewSmsItem] = useState<SmsLogEntry | null>(null);
 
@@ -212,6 +231,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ onNavigate, initialTab
   const [previewDeskTx, setPreviewDeskTx] = useState<AuctionTransaction | null>(null);
   const [previewDeskType, setPreviewDeskType] = useState<'seller' | 'buyer' | 'agent'>('seller');
   const [previewDeskSummary, setPreviewDeskSummary] = useState<any>(null);
+  const [previewDeskLines, setPreviewDeskLines] = useState<AuctionTransaction[]>([]);
   const [receiptMode, setReceiptMode] = useState<'mandi-a5' | 'invoice-a4'>('mandi-a5');
   const [receiptFormat, setReceiptFormat] = useState<'mandi-tamil' | 'pos-english'>('mandi-tamil');
   // Print only the document on screen (not the whole app), on the right paper size.
@@ -241,6 +261,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ onNavigate, initialTab
     setPreviewDeskTx(tx);
     setPreviewDeskType(type);
     setPreviewDeskSummary(summary || null);
+    // A seller row groups all of that farmer's sales for the day (possibly to several buyers) — bill them together.
+    setPreviewDeskLines(type === 'seller' && summary?.lines?.length ? summary.lines : [tx]);
     setReportViewDesk('receipt-view');
   };
 
@@ -441,12 +463,14 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ onNavigate, initialTab
       rentAmount: number;
       status: string;
       sampleTx: AuctionTransaction;
+      /** Every sale in this group (one seller, one day — may be several buyers). */
+      lines: AuctionTransaction[];
       txCount: number;
       mobile: string;
     }>();
 
     filteredTransactions.forEach(tx => {
-      const key = `${tx.sellerName}_${tx.date}`;
+      const key = `${tx.sellerId || tx.sellerName}_${tx.date}`;
       const existing = map.get(key);
       const isCompleted = tx.billNumber !== '101';
       const status = isCompleted ? 'COMPLETED' : 'Product Received';
@@ -462,6 +486,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ onNavigate, initialTab
           rentAmount: tx.rentAmount || 0,
           status,
           sampleTx: tx,
+          lines: [tx],
           txCount: 1,
           mobile: sellers.find(s => s.id === tx.sellerId)?.mobile || '',
         });
@@ -471,6 +496,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ onNavigate, initialTab
         existing.netAmount += (tx.netFarmerPayable || tx.grossAmount);
         existing.rentAmount += (tx.rentAmount || 0);
         existing.txCount += 1;
+        existing.lines.push(tx);
         if (status === 'COMPLETED') existing.status = 'COMPLETED';
       }
     });
@@ -1020,7 +1046,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ onNavigate, initialTab
               <button
                 type="button"
                 onClick={() => {
-                  if (previewDeskTx) setModalPosTx(previewDeskTx);
+                  if (previewDeskTx) openPos(previewDeskTx, previewDeskLines, previewDeskType === 'buyer' ? 'buyer' : 'seller');
                 }}
                 className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold transition-colors cursor-pointer"
               >
@@ -1074,7 +1100,13 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ onNavigate, initialTab
               const pos = receiptFormat === 'pos-english';
               return (
                 <div className={`w-full bg-white shadow-xl border border-slate-200 select-text ${pos ? 'max-w-[320px] p-4' : 'max-w-[480px] p-8'}`}>
-                  <KvsBillBody lines={[deskTx]} inv={pos ? dPos.inv : dA5.inv} size={pos ? 'pos' : 'a5'} />
+                  <KvsBillBody
+                    lines={previewDeskTx && previewDeskLines.length ? previewDeskLines : [deskTx]}
+                    inv={pos ? dPos.inv : dA5.inv}
+                    size={pos ? 'pos' : 'a5'}
+                    variant={previewDeskTx && previewDeskType === 'buyer' ? 'buyer' : 'seller'}
+                    partyPlace={buyerPlaceOf(deskTx)}
+                  />
                 </div>
               );
             })()}
@@ -1796,7 +1828,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ onNavigate, initialTab
                             {/* A5 / Patti Chit (Orange) */}
                             <button
                               type="button"
-                              onClick={() => setModalA5Tx(item.sampleTx)}
+                              onClick={() => openA5(item.sampleTx, item.lines)}
                               className="text-amber-600 hover:text-amber-700 transition-colors cursor-pointer"
                               title={tr('Print A5 Patti Slip', 'A5 பட்டி சீட்டு அச்சிடு')}
                             >
@@ -1931,7 +1963,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ onNavigate, initialTab
                             </button>
                             <button
                               type="button"
-                              onClick={() => setModalA5Tx(row.sampleTx)}
+                              onClick={() => openA5(row.sampleTx, undefined, 'buyer')}
                               className="text-amber-600 hover:text-amber-700 cursor-pointer"
                               title={tr('Print Invoice Chit', 'விலைப்பட்டியல் சீட்டு அச்சிடு')}
                             >
@@ -2017,7 +2049,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ onNavigate, initialTab
                           </button>
                           <button
                             type="button"
-                            onClick={() => setModalA5Tx(tx)}
+                            onClick={() => openA5(tx)}
                             className="text-amber-600 hover:text-amber-700 cursor-pointer"
                             title={tr('Print A5 Sheet', 'A5 தாள் அச்சிடு')}
                           >
@@ -2829,7 +2861,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ onNavigate, initialTab
                 type="button"
                 onClick={() => {
                   setViewDetailTx(null);
-                  setModalPosTx(viewDetailTx);
+                  if (viewDetailTx) openPos(viewDetailTx);
                 }}
                 className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
               >
@@ -2839,7 +2871,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ onNavigate, initialTab
                 type="button"
                 onClick={() => {
                   setViewDetailTx(null);
-                  setModalA5Tx(viewDetailTx);
+                  if (viewDetailTx) openA5(viewDetailTx);
                 }}
                 className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-xs cursor-pointer"
               >
@@ -3120,6 +3152,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ onNavigate, initialTab
       {modalA5Tx && (
         <KvsA5Receipt
           transaction={modalA5Tx}
+          items={modalLines || undefined}
+          variant={modalVariant}
+          partyPlace={buyerPlaceOf(modalA5Tx || modalPosTx)}
           profile={profile}
           onClose={() => setModalA5Tx(null)}
           onSwitchFormat={format => {
@@ -3136,6 +3171,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ onNavigate, initialTab
       {modalPosTx && (
         <PosThermalReceipt
           transaction={modalPosTx}
+          items={modalLines || undefined}
+          variant={modalVariant}
+          partyPlace={buyerPlaceOf(modalA5Tx || modalPosTx)}
           profile={profile}
           onClose={() => setModalPosTx(null)}
           onSwitchFormat={format => {

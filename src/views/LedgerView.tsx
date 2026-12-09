@@ -2,6 +2,7 @@ import React, { useState, useMemo, useRef } from 'react';
 import { printElement } from '../utils/printElement';
 import { useApp } from '../context/AppContext';
 import { LedgerEntry, PaymentMode, MandiExpense } from '../types';
+import { computePartyBalances, isCashEntry } from '../utils/ledger';
 import {
   Wallet,
   ArrowUpRight,
@@ -86,6 +87,8 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
   const [receiptMode, setReceiptMode] = useState<PaymentMode>('UPI / GPay');
   const [receiptRef, setReceiptRef] = useState('');
   const [receiptRemarks, setReceiptRemarks] = useState('');
+  // Validation message shown inside the payout / collection form
+  const [formError, setFormError] = useState('');
 
   // Mandi Expense Form state
   const [expenseCategory, setExpenseCategory] = useState<MandiExpense['category']>('Coolie & Labor');
@@ -271,8 +274,12 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
 
   // Overall Financial Aggregates
   // Inflow / outflow follow the selected period, seller and buyer.
-  const totalCredit = useMemo(() => scopedEntries.reduce((sum, e) => sum + e.credit, 0), [scopedEntries]);
-  const totalDebit = useMemo(() => scopedEntries.reduce((sum, e) => sum + e.debit, 0), [scopedEntries]);
+  // Inflow / outflow = real money only (cash, bank, UPI, cheque). Credit bills are book entries:
+  // they show up as Trader Receivables / Farmer Payables instead.
+  const totalCredit = useMemo(() => scopedEntries.filter(isCashEntry).reduce((sum, e) => sum + e.credit, 0), [scopedEntries]);
+  // Balance of each entry's own party account (farmer payable, buyer receivable, mandi income…).
+  const partyBalances = useMemo(() => computePartyBalances(ledgerEntries), [ledgerEntries]);
+  const totalDebit = useMemo(() => scopedEntries.filter(isCashEntry).reduce((sum, e) => sum + e.debit, 0), [scopedEntries]);
   const netCashBalance = totalCredit - totalDebit;
 
   const totalFarmerPayables = useMemo(() => sellers.reduce((sum, s) => sum + s.payoutBalance, 0), [sellers]);
@@ -281,33 +288,83 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
   // Handle Farmer Payout Submission
   const handleFarmerPayoutSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedSeller || payoutAmount <= 0) return;
-    recordFarmerPayout(
+    if (!selectedSeller) return;
+    if (!(payoutAmount > 0)) {
+      setFormError(tx('Enter an amount above zero.', 'பூஜ்ஜியத்திற்கு மேல் தொகையை உள்ளிடவும்.'));
+      return;
+    }
+    if (payoutAmount > selectedSeller.payoutBalance) {
+      setFormError(
+        tx(
+          `Only ₹${selectedSeller.payoutBalance.toLocaleString('en-IN')} is pending for this farmer.`,
+          `இந்த விவசாயிக்கு ₹${selectedSeller.payoutBalance.toLocaleString('en-IN')} மட்டுமே நிலுவை.`
+        )
+      );
+      return;
+    }
+    const ok = recordFarmerPayout(
       selectedSeller.id,
       payoutAmount,
       payoutMode,
       payoutRef || undefined,
       payoutRemarks || undefined
     );
+    if (!ok) return;
     setShowPayoutModal(false);
     setPayoutRemarks('');
     setPayoutRef('');
+    setFormError('');
   };
 
   // Handle Buyer Receipt Submission
   const handleBuyerReceiptSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedBuyer || receiptAmount <= 0) return;
-    recordBuyerReceipt(
+    if (!selectedBuyer) return;
+    if (!(receiptAmount > 0)) {
+      setFormError(tx('Enter an amount above zero.', 'பூஜ்ஜியத்திற்கு மேல் தொகையை உள்ளிடவும்.'));
+      return;
+    }
+    if (receiptAmount > selectedBuyer.outstandingDues) {
+      setFormError(
+        tx(
+          `Only ₹${selectedBuyer.outstandingDues.toLocaleString('en-IN')} is due from this buyer.`,
+          `இந்த வியாபாரியிடம் ₹${selectedBuyer.outstandingDues.toLocaleString('en-IN')} மட்டுமே பாக்கி.`
+        )
+      );
+      return;
+    }
+    const ok = recordBuyerReceipt(
       selectedBuyer.id,
       receiptAmount,
       receiptMode,
       receiptRef || undefined,
       receiptRemarks || undefined
     );
+    if (!ok) return;
     setShowReceiptModal(false);
     setReceiptRemarks('');
     setReceiptRef('');
+    setFormError('');
+  };
+
+  // Open the payout / collection form for the farmer or buyer the ledger is filtered to (else the first one).
+  const openPayoutModal = () => {
+    const s = (sellerFilter !== 'ALL' && sellers.find(x => x.id === sellerFilter)) || selectedSeller;
+    if (s) {
+      setPayoutSellerId(s.id);
+      setPayoutAmount(s.payoutBalance);
+    }
+    setFormError('');
+    setShowPayoutModal(true);
+  };
+  const openReceiptModal = () => {
+    const b = (buyerFilter !== 'ALL' && buyers.find(x => x.id === buyerFilter)) || selectedBuyer;
+    if (b) {
+      setReceiptBuyerId(b.id);
+      setReceiptAmount(b.outstandingDues);
+    }
+    setFormError('');
+    setShowReceiptModal(true);
   };
 
   // Handle Mandi Expense Submission
@@ -336,7 +393,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
     const rows = filteredEntries
       .map(
         e =>
-          `"${e.voucherNumber}","${e.date}","${e.time}","${e.type}","${e.partyType}","${e.partyName}",${e.debit},${e.credit},${e.runningBalance},"${e.paymentMode}","${e.referenceNo || ''}","${e.narration}"`
+          `"${e.voucherNumber}","${e.date}","${e.time}","${e.type}","${e.partyType}","${e.partyName}",${e.debit},${e.credit},${partyBalances.get(e.id) ?? e.runningBalance},"${e.paymentMode}","${e.referenceNo || ''}","${e.narration}"`
       )
       .join('\n');
     const blob = new Blob([headers + rows], { type: 'text/csv' });
@@ -375,10 +432,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
         {/* Action Buttons */}
         <div className="flex items-center gap-2 flex-wrap">
           <button
-            onClick={() => {
-              if (selectedSeller) setPayoutAmount(selectedSeller.payoutBalance);
-              setShowPayoutModal(true);
-            }}
+            onClick={openPayoutModal}
             className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-all shadow-sm cursor-pointer"
           >
             <ArrowUpRight className="w-4 h-4" />
@@ -386,10 +440,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
           </button>
 
           <button
-            onClick={() => {
-              if (selectedBuyer) setReceiptAmount(selectedBuyer.outstandingDues);
-              setShowReceiptModal(true);
-            }}
+            onClick={openReceiptModal}
             className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all shadow-sm cursor-pointer"
           >
             <ArrowDownLeft className="w-4 h-4" />
@@ -438,7 +489,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
             ₹{totalCredit.toLocaleString('en-IN')}
           </div>
           <div className="mt-1 text-[11px] text-slate-400">
-            {tx('Trader collections & mandi fees', 'வியாபாரி வசூல் & கமிஷன் வரவுகள்')} · {periodLabels[periodFilter]}
+            {tx('Cash / bank / UPI received', 'ரொக்கம் / வங்கி / UPI வரவு')} · {periodLabels[periodFilter]}
           </div>
         </div>
 
@@ -456,7 +507,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
             ₹{totalDebit.toLocaleString('en-IN')}
           </div>
           <div className="mt-1 text-[11px] text-slate-400">
-            {tx('Farmer payouts & expenses', 'விவசாயி பட்டுவாடா & செலவுகள்')} · {periodLabels[periodFilter]}
+            {tx('Farmer payouts, staff & expenses paid', 'விவசாயி பட்டுவாடா, சம்பளம் & செலவுகள்')} · {periodLabels[periodFilter]}
           </div>
         </div>
 
@@ -789,7 +840,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
                 <th className="py-3 px-4">{language === 'ta' ? 'வகை' : 'Voucher Type'}</th>
                 <th className="py-3 px-4 text-right text-rose-600">{tx('Debit (₹)', 'பற்று (₹)')}</th>
                 <th className="py-3 px-4 text-right text-emerald-600">{tx('Credit (₹)', 'வரவு (₹)')}</th>
-                <th className="py-3 px-4 text-right">{tx('Balance (₹)', 'இருப்பு (₹)')}</th>
+                <th className="py-3 px-4 text-right">{tx('Party Balance (₹)', 'கணக்கு இருப்பு (₹)')}</th>
                 <th className="py-3 px-4">{language === 'ta' ? 'செலுத்து முறை' : 'Mode'}</th>
                 <th className="py-3 px-4">{language === 'ta' ? 'குறிப்பு & விவரம்' : 'Narration / Remarks'}</th>
               </tr>
@@ -881,7 +932,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
 
                     {/* Running Balance */}
                     <td className="py-3 px-4 text-right font-mono font-black text-slate-800 dark:text-slate-200">
-                      ₹{entry.runningBalance.toLocaleString('en-IN')}
+                      ₹{(partyBalances.get(entry.id) ?? entry.runningBalance).toLocaleString('en-IN')}
                     </td>
 
                     {/* Mode */}
@@ -927,11 +978,12 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
                   {tx('Select Farmer', 'விவசாயியைத் தேர்வு செய்க')}
                 </label>
                 <select
-                  value={payoutSellerId}
+                  value={selectedSeller?.id || ''}
                   onChange={e => {
                     setPayoutSellerId(e.target.value);
                     const s = sellers.find(sel => sel.id === e.target.value);
                     if (s) setPayoutAmount(s.payoutBalance);
+                    setFormError('');
                   }}
                   className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-bold"
                 >
@@ -957,14 +1009,15 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 font-bold text-slate-400">₹</span>
                   <input
                     type="number"
-                    min="1"
-                    max={selectedSeller ? selectedSeller.payoutBalance || 1000000 : 1000000}
+                    min="0"
+                    step="0.01"
                     value={payoutAmount}
-                    onChange={e => setPayoutAmount(Number(e.target.value))}
+                    onChange={e => { setPayoutAmount(Number(e.target.value)); setFormError(''); }}
                     className="w-full pl-8 pr-3 py-2 text-sm font-black rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
                     required
                   />
                 </div>
+                {formError && <div className="mt-1 text-[11px] font-bold text-rose-600">{formError}</div>}
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -1055,11 +1108,12 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
                   {tx('Select Trader', 'வியாபாரியைத் தேர்வு செய்க')}
                 </label>
                 <select
-                  value={receiptBuyerId}
+                  value={selectedBuyer?.id || ''}
                   onChange={e => {
                     setReceiptBuyerId(e.target.value);
                     const b = buyers.find(buy => buy.id === e.target.value);
                     if (b) setReceiptAmount(b.outstandingDues);
+                    setFormError('');
                   }}
                   className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-bold"
                 >
@@ -1085,13 +1139,15 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 font-bold text-slate-400">₹</span>
                   <input
                     type="number"
-                    min="1"
+                    min="0"
+                    step="0.01"
                     value={receiptAmount}
-                    onChange={e => setReceiptAmount(Number(e.target.value))}
+                    onChange={e => { setReceiptAmount(Number(e.target.value)); setFormError(''); }}
                     className="w-full pl-8 pr-3 py-2 text-sm font-black rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
                     required
                   />
                 </div>
+                {formError && <div className="mt-1 text-[11px] font-bold text-rose-600">{formError}</div>}
               </div>
 
               <div className="grid grid-cols-2 gap-3">

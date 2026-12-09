@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { Seller } from '../types';
+import { PartyLedgerStatement } from '../components/ledger/PartyLedgerStatement';
 import { TAMIL_NADU_DISTRICTS, DISTRICT_NAMES } from '../utils/tamilNaduData';
 import {
   Users,
@@ -23,11 +24,15 @@ interface SellersViewProps {
 }
 
 export const SellersView: React.FC<SellersViewProps> = ({ onNavigate }) => {
-  const { t, tx, pick, lu, sellers, addSeller, transactions } = useApp();
+  const { t, tx, pick, lu, sellers, addSeller, transactions, loadDefaultSellers } = useApp();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
-  const [selectedSellerHistory, setSelectedSellerHistory] = useState<Seller | null>(null);
+  const [selectedSellerHistoryRaw, setSelectedSellerHistory] = useState<Seller | null>(null);
+  // Always show the latest farmer record (balance changes after a payout).
+  const selectedSellerHistory = selectedSellerHistoryRaw
+    ? sellers.find(s => s.id === selectedSellerHistoryRaw.id) || selectedSellerHistoryRaw
+    : null;
   const [whatsAppSeller, setWhatsAppSeller] = useState<Seller | null>(null);
 
   // New Seller Form State
@@ -192,7 +197,20 @@ export const SellersView: React.FC<SellersViewProps> = ({ onNavigate }) => {
               {filteredSellers.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-8 text-center text-slate-400">
-                    {tx('No farmers found matching search query.', 'தேடலுக்குப் பொருந்தும் விவசாயிகள் இல்லை.')}
+                    {sellers.length === 0 ? (
+                      <div className="flex flex-col items-center gap-3">
+                        <span>{tx('No farmers registered yet.', 'இன்னும் விவசாயிகள் பதிவு செய்யப்படவில்லை.')}</span>
+                        <button
+                          type="button"
+                          onClick={loadDefaultSellers}
+                          className="px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-bold shadow-sm"
+                        >
+                          {tx('Load Default Farmers', 'இயல்புநிலை விவசாயிகளை ஏற்று')}
+                        </button>
+                      </div>
+                    ) : (
+                      tx('No farmers found matching search query.', 'தேடலுக்குப் பொருந்தும் விவசாயிகள் இல்லை.')
+                    )}
                   </td>
                 </tr>
               ) : (
@@ -493,6 +511,11 @@ export const SellersView: React.FC<SellersViewProps> = ({ onNavigate }) => {
                   </div>
                 </div>
               </div>
+
+              <h4 className="font-bold text-slate-800 pt-2 border-t border-slate-200">
+                {tx('Farmer Ledger (Patti & Payouts):', 'விவசாயி லெட்ஜர் (பட்டி & பட்டுவாடா):')}
+              </h4>
+              <PartyLedgerStatement partyType="Farmer" partyId={selectedSellerHistory.id} />
 
               <h4 className="font-bold text-slate-800 pt-2 border-t border-slate-200">
                 {tx('Completed Auction Transactions:', 'முடிந்த ஏல பரிவர்த்தனைகள்:')}

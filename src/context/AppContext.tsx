@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import {
   Role,
   Language,
@@ -37,6 +37,7 @@ import {
   INITIAL_SMS_LOGS,
   INITIAL_WHATSAPP_LOGS,
 } from '../utils/mockData';
+import { ledgerPartyKey, ledgerPartyDelta } from '../utils/ledger';
 import {
   ROLE_DEFAULT_PERMISSIONS,
   canAccessRoute,
@@ -135,8 +136,8 @@ interface AppContextType {
   ledgerEntries: LedgerEntry[];
   mandiExpenses: MandiExpense[];
   addLedgerEntry: (entry: Omit<LedgerEntry, 'id' | 'voucherNumber' | 'createdAt' | 'runningBalance'>) => LedgerEntry;
-  recordFarmerPayout: (sellerId: string, amount: number, paymentMode?: PaymentMode, reference?: string, remarks?: string) => void;
-  recordBuyerReceipt: (buyerId: string, amount: number, paymentMode?: PaymentMode, reference?: string, remarks?: string) => void;
+  recordFarmerPayout: (sellerId: string, amount: number, paymentMode?: PaymentMode, reference?: string, remarks?: string) => boolean;
+  recordBuyerReceipt: (buyerId: string, amount: number, paymentMode?: PaymentMode, reference?: string, remarks?: string) => boolean;
   recordMandiExpense: (expense: Omit<MandiExpense, 'id' | 'voucherNo'>) => MandiExpense;
 
   // Workforce & Staff
@@ -174,6 +175,10 @@ interface AppContextType {
   resetAllDemoData: () => void;
   loadDemoData: () => void;
   clearAllData: () => void;
+  /** Add the default farmers (skips codes that already exist). Balances start at zero. */
+  loadDefaultSellers: () => void;
+  /** Add the default buyers (skips codes / paddles that already exist). Dues start at zero. */
+  loadDefaultBuyers: () => void;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -305,7 +310,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     getStorage('kvs_mandi_expenses', INITIAL_MANDI_EXPENSES)
   );
 
+  // Always-current copy of the ledger. Several entries can be posted in the same click
+  // (sale → buyer + farmer + commission, or payout right after a sale); reading the
+  // render-time `ledgerEntries` would make each write overwrite the previous one.
+  const ledgerRef = useRef<LedgerEntry[]>(ledgerEntries);
   const setLedgerEntries = (data: LedgerEntry[]) => {
+    ledgerRef.current = data;
     setLedgerEntriesState(data);
     setStorage('kvs_ledger_entries', data);
   };
@@ -581,25 +591,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   // Financial Ledger Entry Creator
+  // Every entry is saved; the list is newest-first. runningBalance is the balance of that
+  // party's own account after the entry (see ledgerPartyKey / ledgerPartyDelta).
+  const appendLedgerEntries = (
+    entries: Omit<LedgerEntry, 'id' | 'voucherNumber' | 'createdAt' | 'runningBalance'>[]
+  ): LedgerEntry[] => {
+    let list = ledgerRef.current;
+    const created: LedgerEntry[] = [];
+    entries.forEach(entry => {
+      const key = ledgerPartyKey(entry);
+      const prevBalance = list.reduce((s, e) => (ledgerPartyKey(e) === key ? s + ledgerPartyDelta(e) : s), 0);
+      const newEntry: LedgerEntry = {
+        ...entry,
+        id: 'led-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8),
+        voucherNumber: `LED-${new Date().getFullYear()}-${String(list.length + 1).padStart(3, '0')}`,
+        runningBalance: prevBalance + ledgerPartyDelta(entry),
+        createdAt: new Date().toISOString(),
+      };
+      list = [newEntry, ...list];
+      created.push(newEntry);
+    });
+    setLedgerEntries(list);
+    return created;
+  };
+
   const addLedgerEntry = (
     entry: Omit<LedgerEntry, 'id' | 'voucherNumber' | 'createdAt' | 'runningBalance'>
-  ): LedgerEntry => {
-    const voucherNumber = `LED-${new Date().getFullYear()}-${String(ledgerEntries.length + 1).padStart(3, '0')}`;
-    const prevBalance = ledgerEntries.length > 0 ? ledgerEntries[0].runningBalance : 0;
-    const runningBalance = prevBalance + entry.credit - entry.debit;
-
-    const newEntry: LedgerEntry = {
-      ...entry,
-      id: 'led-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
-      voucherNumber,
-      runningBalance,
-      createdAt: new Date().toISOString(),
-    };
-
-    const updated = [newEntry, ...ledgerEntries];
-    setLedgerEntries(updated);
-    return newEntry;
-  };
+  ): LedgerEntry => appendLedgerEntries([entry])[0];
 
   // 5. Floor Auction Completion & Instant KVS Chit Generation
   const completeFloorAuctionLot = (payload: {
@@ -719,55 +737,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       )
     );
 
-    // Record in Financial General Ledger
-    addLedgerEntry({
-      date: dateFormatted,
-      time: timeFormatted,
-      type: 'AUCTION_SALE',
-      partyType: 'Buyer',
-      partyId: buyer.id,
-      partyName: buyer.tradeName,
-      partyCode: buyer.paddleNumber,
-      debit: buyerTotalBilled,
-      credit: 0,
-      paymentMode: 'Credit',
-      referenceNo: chitNumber,
-      narration: `Auction Bill #${billNumber}: ${weighedQuantity} ${lot.unit} ${lot.productName} awarded to ${buyer.tradeName}`,
-      narrationTamil: `ஏல பில் #${billNumber}: ${weighedQuantity} ${lot.unit} ${lot.productNameTamil || lot.productName} - வியாபாரி பற்று`,
-      category: 'Produce Sale',
-    });
-
-    addLedgerEntry({
-      date: dateFormatted,
-      time: timeFormatted,
-      type: 'AUCTION_SALE',
-      partyType: 'Farmer',
-      partyId: lot.sellerId,
-      partyName: lot.sellerName,
-      partyCode: lot.sellerId,
-      debit: 0,
-      credit: netFarmerPayable,
-      paymentMode: 'Credit',
-      referenceNo: chitNumber,
-      narration: `Farmer Patti Credit: Bill #${billNumber} (${weighedQuantity} ${lot.unit} - Net: ₹${netFarmerPayable.toLocaleString('en-IN')})`,
-      narrationTamil: `விவசாயி பட்டி வரவு: பில் #${billNumber} (நிகர வரவு: ₹${netFarmerPayable.toLocaleString('en-IN')})`,
-      category: 'Patti Settlement',
-    });
-
-    addLedgerEntry({
-      date: dateFormatted,
-      time: timeFormatted,
-      type: 'COMMISSION_INCOME',
-      partyType: 'Mandi',
-      partyName: profile.shopName,
-      debit: 0,
-      credit: commissionAmount,
-      paymentMode: 'Credit',
-      referenceNo: chitNumber,
-      narration: `Mandi Commission (${commissionPercent}%) on Bill #${billNumber}`,
-      narrationTamil: `மண்டி கமிஷன் (${commissionPercent}%) பில் #${billNumber}`,
-      category: 'Commission',
-    });
+    // Record in Financial General Ledger (buyer debit = farmer net + mandi commission & charges)
+    appendLedgerEntries(billLedgerRows(tx, 1, 'Auction Bill', 'ஏல பில்'));
 
     addNotification(
       'Mandi Sale Completed',
@@ -778,25 +749,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
 
     return tx;
-  };
-
-  // Append several ledger entries in one state update (calling addLedgerEntry repeatedly would overwrite earlier ones).
-  const appendLedgerEntries = (
-    entries: Omit<LedgerEntry, 'id' | 'voucherNumber' | 'createdAt' | 'runningBalance'>[]
-  ) => {
-    let list = ledgerEntries;
-    entries.forEach(entry => {
-      const prevBalance = list.length > 0 ? list[0].runningBalance : 0;
-      const newEntry: LedgerEntry = {
-        ...entry,
-        id: 'led-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
-        voucherNumber: `LED-${new Date().getFullYear()}-${String(list.length + 1).padStart(3, '0')}`,
-        runningBalance: prevBalance + entry.credit - entry.debit,
-        createdAt: new Date().toISOString(),
-      };
-      list = [newEntry, ...list];
-    });
-    setLedgerEntries(list);
   };
 
   const buyerStatusFor = (b: Buyer, dues: number): Buyer['status'] =>
@@ -818,6 +770,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const time = now.toTimeString().slice(0, 8);
     const amt = (v: number) => (sign === 1 ? { debit: v, credit: 0 } : { debit: 0, credit: v });
     const amtCr = (v: number) => (sign === 1 ? { debit: 0, credit: v } : { debit: v, credit: 0 });
+    const serviceCharges = Math.max(0, (t.grossAmount || 0) - (t.commissionAmount || 0) - (t.netFarmerPayable || 0));
+    const marketFee = Math.max(0, (t.buyerTotalBilled || 0) - (t.grossAmount || 0));
     return [
       {
         date, time, type: 'AUCTION_SALE', partyType: 'Buyer', partyId: t.buyerId, partyName: t.buyerTradeName,
@@ -840,6 +794,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         narrationTamil: `${labelTamil}: கமிஷன் பில் #${t.billNumber}`,
         category: 'Commission',
       },
+      // Coolie + rent + magimai kept by the shop (capped so a zero-net bill still balances).
+      ...(serviceCharges > 0
+        ? [{
+          date, time, type: 'SERVICE_FEE' as const, partyType: 'Mandi' as const, partyName: profile.shopName,
+          ...amtCr(serviceCharges), paymentMode: 'Credit' as const, referenceNo: t.chitNumber,
+          narration: `${label}: Coolie / Rent / Magimai Bill #${t.billNumber}`,
+          narrationTamil: `${labelTamil}: கூலி / வாடகை / மகமை பில் #${t.billNumber}`,
+          category: 'Service Charges',
+        }]
+        : []),
+      ...(marketFee > 0
+        ? [{
+          date, time, type: 'SERVICE_FEE' as const, partyType: 'Mandi' as const, partyName: profile.shopName,
+          ...amtCr(marketFee), paymentMode: 'Credit' as const, referenceNo: t.chitNumber,
+          narration: `${label}: Buyer Market Fee Bill #${t.billNumber}`,
+          narrationTamil: `${labelTamil}: வியாபாரி சந்தை கட்டணம் பில் #${t.billNumber}`,
+          category: 'Market Fee',
+        }]
+        : []),
     ];
   };
 
@@ -1171,55 +1144,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       )
     );
 
-    // Record in Financial General Ledger
-    addLedgerEntry({
-      date: dateFormatted,
-      time: timeFormatted,
-      type: 'AUCTION_SALE',
-      partyType: 'Buyer',
-      partyId: buyer.id,
-      partyName: buyer.tradeName,
-      partyCode: buyer.paddleNumber,
-      debit: buyerTotalBilled,
-      credit: 0,
-      paymentMode: 'Credit',
-      referenceNo: chitNumber,
-      narration: `Digital Auction Bill #${billNumber}: ${lot.productName} awarded to ${buyer.tradeName}`,
-      narrationTamil: `டிஜிட்டல் ஏல பில் #${billNumber}: ${lot.productNameTamil || lot.productName} - வியாபாரி பற்று`,
-      category: 'Produce Sale',
-    });
-
-    addLedgerEntry({
-      date: dateFormatted,
-      time: timeFormatted,
-      type: 'AUCTION_SALE',
-      partyType: 'Farmer',
-      partyId: lot.sellerId,
-      partyName: lot.sellerName,
-      partyCode: lot.sellerId,
-      debit: 0,
-      credit: netFarmerPayable,
-      paymentMode: 'Credit',
-      referenceNo: chitNumber,
-      narration: `Farmer Patti Credit: Bill #${billNumber} (Net: ₹${netFarmerPayable.toLocaleString('en-IN')})`,
-      narrationTamil: `விவசாயி பட்டி வரவு: பில் #${billNumber} (நிகர வரவு: ₹${netFarmerPayable.toLocaleString('en-IN')})`,
-      category: 'Patti Settlement',
-    });
-
-    addLedgerEntry({
-      date: dateFormatted,
-      time: timeFormatted,
-      type: 'COMMISSION_INCOME',
-      partyType: 'Mandi',
-      partyName: profile.shopName,
-      debit: 0,
-      credit: commissionAmount,
-      paymentMode: 'Credit',
-      referenceNo: chitNumber,
-      narration: `Mandi Commission (${commissionPercent}%) on Digital Bill #${billNumber}`,
-      narrationTamil: `மண்டி கமிஷன் (${commissionPercent}%) பில் #${billNumber}`,
-      category: 'Commission',
-    });
+    // Record in Financial General Ledger (buyer debit = farmer net + mandi commission & charges)
+    appendLedgerEntries(billLedgerRows(tx, 1, 'Digital Auction Bill', 'டிஜிட்டல் ஏல பில்'));
 
     addNotification(
       'Digital Auction Hammer Fell',
@@ -1240,19 +1166,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     remarks?: string
   ) => {
     const seller = sellers.find(s => s.id === sellerId);
-    if (!seller) return;
-    const payoutAmount = Math.max(0, amount);
+    if (!seller) return false;
+    // Pay only what is pending, so the ledger and the farmer balance always agree.
+    const payoutAmount = Math.min(Math.max(0, Math.round(amount * 100) / 100), seller.payoutBalance);
+    if (payoutAmount <= 0) {
+      addNotification('Nothing to Pay', `${seller.name} has no pending balance.`, 'warning', 'செலுத்த எதுவும் இல்லை', `${seller.nameTamil || seller.name} அவர்களுக்கு நிலுவை இல்லை.`);
+      return false;
+    }
 
-    setSellers(
-      sellers.map(s =>
-        s.id === sellerId
-          ? {
-              ...s,
-              payoutBalance: Math.max(0, s.payoutBalance - payoutAmount),
-            }
-          : s
-      )
-    );
+    const remainingPayable = Math.max(0, Math.round((seller.payoutBalance - payoutAmount) * 100) / 100);
+    setSellers(sellers.map(s => (s.id === sellerId ? { ...s, payoutBalance: remainingPayable } : s)));
 
     const now = new Date();
     addLedgerEntry({
@@ -1274,11 +1197,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     addNotification(
       'Farmer Settlement Completed',
-      `Paid ₹${payoutAmount.toLocaleString('en-IN')} to ${seller.name} via ${paymentMode}. Balance settled.`,
+      `Paid ₹${payoutAmount.toLocaleString('en-IN')} to ${seller.name} via ${paymentMode}. Pending now ₹${remainingPayable.toLocaleString('en-IN')}.`,
       'success',
       'விவசாயி தீர்வு முடிந்தது',
-      `${seller.nameTamil || seller.name} அவர்களுக்கு ${paymentMode} மூலம் ₹${payoutAmount.toLocaleString('en-IN')} வழங்கப்பட்டது. நிலுவை தீர்க்கப்பட்டது.`
+      `${seller.nameTamil || seller.name} அவர்களுக்கு ${paymentMode} மூலம் ₹${payoutAmount.toLocaleString('en-IN')} வழங்கப்பட்டது. மீதி நிலுவை ₹${remainingPayable.toLocaleString('en-IN')}.`
     );
+    return true;
   };
 
   const recordBuyerReceipt = (
@@ -1289,10 +1213,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     remarks?: string
   ) => {
     const buyer = buyers.find(b => b.id === buyerId);
-    if (!buyer) return;
-    const receiptAmount = Math.max(0, amount);
+    if (!buyer) return false;
+    // Collect only what is due, so the ledger and the buyer's dues always agree.
+    const receiptAmount = Math.min(Math.max(0, Math.round(amount * 100) / 100), buyer.outstandingDues);
+    if (receiptAmount <= 0) {
+      addNotification('Nothing to Collect', `${buyer.tradeName} has no outstanding dues.`, 'warning', 'வசூலிக்க எதுவும் இல்லை', `${buyer.tradeNameTamil || buyer.tradeName} அவர்களுக்கு பாக்கி இல்லை.`);
+      return false;
+    }
 
-    const remainingDues = Math.max(0, buyer.outstandingDues - receiptAmount);
+    const remainingDues = Math.max(0, Math.round((buyer.outstandingDues - receiptAmount) * 100) / 100);
     setBuyers(
       buyers.map(b =>
         b.id === buyerId
@@ -1330,11 +1259,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     addNotification(
       'Trader Payment Received',
-      `Received ₹${receiptAmount.toLocaleString('en-IN')} from ${buyer.tradeName} via ${paymentMode}. Dues cleared.`,
+      `Received ₹${receiptAmount.toLocaleString('en-IN')} from ${buyer.tradeName} via ${paymentMode}. Dues now ₹${remainingDues.toLocaleString('en-IN')}.`,
       'success',
       'வியாபாரி பணம் பெறப்பட்டது',
-      `${buyer.tradeNameTamil || buyer.tradeName} அவர்களிடமிருந்து ${paymentMode} மூலம் ₹${receiptAmount.toLocaleString('en-IN')} பெறப்பட்டது. பாக்கி தீர்க்கப்பட்டது.`
+      `${buyer.tradeNameTamil || buyer.tradeName} அவர்களிடமிருந்து ${paymentMode} மூலம் ₹${receiptAmount.toLocaleString('en-IN')} பெறப்பட்டது. மீதி பாக்கி ₹${remainingDues.toLocaleString('en-IN')}.`
     );
+    return true;
   };
 
   const recordMandiExpense = (data: Omit<MandiExpense, 'id' | 'voucherNo'>): MandiExpense => {
@@ -1704,6 +1634,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setPayrollsState([]);
       setStorage('kvs_payrolls', []);
 
+      ledgerRef.current = INITIAL_LEDGER_ENTRIES;
       setLedgerEntriesState(INITIAL_LEDGER_ENTRIES);
       setStorage('kvs_ledger_entries', INITIAL_LEDGER_ENTRIES);
 
@@ -1750,6 +1681,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setPayrollsState([]);
       setStorage('kvs_payrolls', []);
 
+      ledgerRef.current = [];
       setLedgerEntriesState([]);
       setStorage('kvs_ledger_entries', []);
 
@@ -1766,6 +1698,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         'இப்போது நீங்கள் நேரடி விவரங்களை உள்ளிடலாம். அனைத்து உள்ளீடுகளும் இந்த சாதனத்தில் சேமிக்கப்படும்.'
       );
     }, 400);
+  };
+
+  const loadDefaultSellers = () => {
+    const existing = new Set(sellers.map(s => s.code.toUpperCase()));
+    const toAdd: Seller[] = INITIAL_SELLERS
+      .filter(s => !existing.has(s.code.toUpperCase()))
+      .map(s => ({ ...s, payoutBalance: 0, totalLotsCount: 0, totalVolume: 0 }));
+    if (toAdd.length === 0) {
+      addNotification('Nothing to Add', 'All default farmers are already registered.', 'info', 'சேர்க்க எதுவும் இல்லை', 'அனைத்து இயல்புநிலை விவசாயிகளும் ஏற்கனவே பதிவு செய்யப்பட்டுள்ளனர்.');
+      return;
+    }
+    setSellers([...sellers, ...toAdd]);
+    addNotification('Default Farmers Loaded', `${toAdd.length} default farmers added.`, 'success', 'இயல்புநிலை விவசாயிகள் சேர்க்கப்பட்டனர்', `${toAdd.length} இயல்புநிலை விவசாயிகள் சேர்க்கப்பட்டனர்.`);
+  };
+
+  const loadDefaultBuyers = () => {
+    const codes = new Set(buyers.map(b => b.code.toUpperCase()));
+    const paddles = new Set(buyers.map(b => b.paddleNumber.toUpperCase()));
+    const toAdd: Buyer[] = INITIAL_BUYERS
+      .filter(b => !codes.has(b.code.toUpperCase()) && !paddles.has(b.paddleNumber.toUpperCase()))
+      .map(b => ({ ...b, outstandingDues: 0, status: 'Active' as const }));
+    if (toAdd.length === 0) {
+      addNotification('Nothing to Add', 'All default buyers are already registered.', 'info', 'சேர்க்க எதுவும் இல்லை', 'அனைத்து இயல்புநிலை வியாபாரிகளும் ஏற்கனவே பதிவு செய்யப்பட்டுள்ளனர்.');
+      return;
+    }
+    setBuyers([...buyers, ...toAdd]);
+    addNotification('Default Buyers Loaded', `${toAdd.length} default buyers added.`, 'success', 'இயல்புநிலை வியாபாரிகள் சேர்க்கப்பட்டனர்', `${toAdd.length} இயல்புநிலை வியாபாரிகள் சேர்க்கப்பட்டனர்.`);
   };
 
   const resetAllDemoData = () => {
@@ -1846,6 +1805,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         resetAllDemoData,
         loadDemoData,
         clearAllData,
+        loadDefaultSellers,
+        loadDefaultBuyers,
       }}
     >
       {children}
