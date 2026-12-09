@@ -638,9 +638,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     // Specific Mandi Deductions matching real KVS receipt
     const coolieAmount = prod?.coolieRatePerUnit || profile.defaultCooliePerUnit || 16.0;
-    const rentAmount = prod?.rentRatePerUnit || profile.defaultRentPerUnit || 60.0;
-    const magimaiAmount = prod?.magimaiRatePerUnit || profile.defaultMagimaiPerUnit || 1.0;
-    const commissionPercent = prod?.commissionPercent || profile.defaultCommissionPercent || 10.0;
+    const rentAmount = profile.defaultRentPerUnit ?? prod?.rentRatePerUnit ?? 60.0;
+    const magimaiAmount = profile.defaultMagimaiPerUnit ?? prod?.magimaiRatePerUnit ?? 1.0;
+    const commissionPercent = profile.defaultCommissionPercent ?? prod?.commissionPercent ?? 10.0;
     const commissionAmount = Math.round((grossAmount * commissionPercent) / 100);
 
     const totalDeductions = coolieAmount + rentAmount + magimaiAmount + commissionAmount;
@@ -1035,9 +1035,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const grossAmount = weighedQuantity * winningRate;
 
     const coolieAmount = prod?.coolieRatePerUnit || profile.defaultCooliePerUnit || 16.0;
-    const rentAmount = prod?.rentRatePerUnit || profile.defaultRentPerUnit || 60.0;
-    const magimaiAmount = prod?.magimaiRatePerUnit || profile.defaultMagimaiPerUnit || 1.0;
-    const commissionPercent = prod?.commissionPercent || profile.defaultCommissionPercent || 10.0;
+    const rentAmount = profile.defaultRentPerUnit ?? prod?.rentRatePerUnit ?? 60.0;
+    const magimaiAmount = profile.defaultMagimaiPerUnit ?? prod?.magimaiRatePerUnit ?? 1.0;
+    const commissionPercent = profile.defaultCommissionPercent ?? prod?.commissionPercent ?? 10.0;
     const commissionAmount = Math.round((grossAmount * commissionPercent) / 100);
 
     const totalDeductions = coolieAmount + rentAmount + magimaiAmount + commissionAmount;

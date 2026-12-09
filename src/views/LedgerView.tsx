@@ -800,10 +800,28 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
             )}
           </span>
           <span className="text-slate-500 dark:text-slate-400">
-            {tx('Debit', 'பற்று')}: <strong className="font-mono text-rose-600">₹{filteredDebit.toLocaleString('en-IN')}</strong>
+            {tx('Total Commission', 'மொத்த கமிஷன்')}:{' '}
+            <strong className="font-mono text-purple-600 dark:text-purple-400">
+              ₹{filteredEntries
+                .filter(e => e.type === 'COMMISSION_INCOME')
+                .reduce((s, e) => s + e.credit, 0)
+                .toLocaleString('en-IN')}
+            </strong>
           </span>
           <span className="text-slate-500 dark:text-slate-400">
-            {tx('Credit', 'வரவு')}: <strong className="font-mono text-emerald-600">₹{filteredCredit.toLocaleString('en-IN')}</strong>
+            {tx('Total Credit', 'மொத்த வரவு')}: <strong className="font-mono text-emerald-600">₹{filteredCredit.toLocaleString('en-IN')}</strong>
+          </span>
+          <span className="text-slate-500 dark:text-slate-400">
+            {tx('Total Debit', 'மொத்த பற்று')}: <strong className="font-mono text-rose-600">₹{filteredDebit.toLocaleString('en-IN')}</strong>
+          </span>
+          <span className="text-slate-500 dark:text-slate-400">
+            {tx('Total Pending', 'மொத்த நிலுவை')}:{' '}
+            <strong className="font-mono text-amber-600 dark:text-amber-400">
+              ₹{(
+                sellers.reduce((s, x) => s + x.payoutBalance, 0) +
+                buyers.reduce((s, x) => s + x.outstandingDues, 0)
+              ).toLocaleString('en-IN')}
+            </strong>
           </span>
           <span className="text-slate-500 dark:text-slate-400">
             {tx('Net', 'நிகரம்')}:{' '}
