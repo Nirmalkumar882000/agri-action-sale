@@ -782,7 +782,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       },
       {
         date, time, type: 'AUCTION_SALE', partyType: 'Farmer', partyId: t.sellerId, partyName: t.sellerName,
-        partyCode: t.sellerId, ...amtCr(t.netFarmerPayable), paymentMode: 'Credit', referenceNo: t.chitNumber,
+        partyCode: sellers.find(s => s.id === t.sellerId)?.code || t.sellerId, ...amtCr(t.netFarmerPayable), paymentMode: 'Credit', referenceNo: t.chitNumber,
         narration: `${label}: Farmer Patti Bill #${t.billNumber} (Net ₹${t.netFarmerPayable.toLocaleString('en-IN')})`,
         narrationTamil: `${labelTamil}: விவசாயி பட்டி பில் #${t.billNumber}`,
         category: 'Patti Settlement',

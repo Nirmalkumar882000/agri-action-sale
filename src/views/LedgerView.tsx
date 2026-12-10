@@ -280,6 +280,22 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
   // Balance of each entry's own party account (farmer payable, buyer receivable, mandi income…).
   const partyBalances = useMemo(() => computePartyBalances(ledgerEntries), [ledgerEntries]);
   const totalDebit = useMemo(() => scopedEntries.filter(isCashEntry).reduce((sum, e) => sum + e.debit, 0), [scopedEntries]);
+  // Pending of only the farmers / buyers shown in the table (each party counted once),
+  // instead of every party in the system.
+  const filteredPending = useMemo(() => {
+    const seen = new Set<string>();
+    let sum = 0;
+    filteredEntries.forEach(e => {
+      if (!e.partyId || (e.partyType !== 'Farmer' && e.partyType !== 'Buyer')) return;
+      const key = `${e.partyType}:${e.partyId}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      sum += e.partyType === 'Farmer'
+        ? sellers.find(s => s.id === e.partyId)?.payoutBalance ?? 0
+        : buyers.find(b => b.id === e.partyId)?.outstandingDues ?? 0;
+    });
+    return sum;
+  }, [filteredEntries, sellers, buyers]);
   const netCashBalance = totalCredit - totalDebit;
 
   const totalFarmerPayables = useMemo(() => sellers.reduce((sum, s) => sum + s.payoutBalance, 0), [sellers]);
@@ -817,10 +833,7 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
           <span className="text-slate-500 dark:text-slate-400">
             {tx('Total Pending', 'மொத்த நிலுவை')}:{' '}
             <strong className="font-mono text-amber-600 dark:text-amber-400">
-              ₹{(
-                sellers.reduce((s, x) => s + x.payoutBalance, 0) +
-                buyers.reduce((s, x) => s + x.outstandingDues, 0)
-              ).toLocaleString('en-IN')}
+              ₹{filteredPending.toLocaleString('en-IN')}
             </strong>
           </span>
           <span className="text-slate-500 dark:text-slate-400">
@@ -950,10 +963,10 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
 
                     {/* Pending Amount */}
                     <td className="py-3 px-4 text-right font-mono font-bold text-amber-600 dark:text-amber-400">
-                      {entry.partyType === 'Farmer'
-                        ? `₹${(sellers.find(s => s.id === entry.partyId)?.payoutBalance ?? 0).toLocaleString('en-IN')}`
-                        : entry.partyType === 'Buyer'
-                        ? `₹${(buyers.find(b => b.id === entry.partyId)?.outstandingDues ?? 0).toLocaleString('en-IN')}`
+                      {/* Running balance of this party's account right after this entry
+                          (bill-by-bill), not the party's current total repeated on every row. */}
+                      {entry.partyType === 'Farmer' || entry.partyType === 'Buyer'
+                        ? `₹${(partyBalances.get(entry.id) ?? entry.runningBalance ?? 0).toLocaleString('en-IN')}`
                         : '—'}
                     </td>
 
