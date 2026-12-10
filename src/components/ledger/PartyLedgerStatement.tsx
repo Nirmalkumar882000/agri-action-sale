@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import type { PaymentMode } from '../../types';
-import { computePartyBalances } from '../../utils/ledger';
+import { computePartyBalances, liveBalanceLookup } from '../../utils/ledger';
 
 interface PartyLedgerStatementProps {
   partyType: 'Farmer' | 'Buyer';
@@ -27,7 +27,10 @@ export const PartyLedgerStatement: React.FC<PartyLedgerStatementProps> = ({ part
   // Live master balance — this is what a payment can settle.
   const pending = isFarmer ? seller?.payoutBalance || 0 : buyer?.outstandingDues || 0;
 
-  const balances = useMemo(() => computePartyBalances(ledgerEntries), [ledgerEntries]);
+  const balances = useMemo(
+    () => computePartyBalances(ledgerEntries, liveBalanceLookup(sellers, buyers)),
+    [ledgerEntries, sellers, buyers]
+  );
   const entries = useMemo(
     () => ledgerEntries.filter(e => e.partyType === partyType && e.partyId === partyId),
     [ledgerEntries, partyType, partyId]

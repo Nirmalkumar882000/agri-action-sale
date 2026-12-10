@@ -2,7 +2,7 @@ import React, { useState, useMemo, useRef } from 'react';
 import { printElement } from '../utils/printElement';
 import { useApp } from '../context/AppContext';
 import { LedgerEntry, PaymentMode, MandiExpense } from '../types';
-import { computePartyBalances, isCashEntry } from '../utils/ledger';
+import { computePartyBalances, isCashEntry, liveBalanceLookup } from '../utils/ledger';
 import {
   Wallet,
   ArrowUpRight,
@@ -278,7 +278,11 @@ export const LedgerView: React.FC<LedgerViewProps> = ({ onNavigate }) => {
   // they show up as Trader Receivables / Farmer Payables instead.
   const totalCredit = useMemo(() => scopedEntries.filter(isCashEntry).reduce((sum, e) => sum + e.credit, 0), [scopedEntries]);
   // Balance of each entry's own party account (farmer payable, buyer receivable, mandi income…).
-  const partyBalances = useMemo(() => computePartyBalances(ledgerEntries), [ledgerEntries]);
+  // Anchored to the live farmer / buyer balance so the newest row always matches "Total Pending".
+  const partyBalances = useMemo(
+    () => computePartyBalances(ledgerEntries, liveBalanceLookup(sellers, buyers)),
+    [ledgerEntries, sellers, buyers]
+  );
   const totalDebit = useMemo(() => scopedEntries.filter(isCashEntry).reduce((sum, e) => sum + e.debit, 0), [scopedEntries]);
   // Pending of only the farmers / buyers shown in the table (each party counted once),
   // instead of every party in the system.
